@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>歌词全息投影模组 · 技术可行性报告</title>
+<style>
+  :root{
+    --paper:#f6f3ec;
+    --paper-2:#fffdf8;
+    --ink:#20242b;
+    --muted:#5f6672;
+    --line:#d9d2c3;
+    --accent:#a4511a;
+    --accent-2:#0f6b63;
+    --accent-3:#7c3aed;
+    --warn:#9a3412;
+    --ok:#166534;
+    --bad:#991b1b;
+    --code:#f0ece2;
+    --shadow:0 1px 0 rgba(32,36,43,.04), 0 12px 32px rgba(32,36,43,.06);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --paper:#14161a;
+      --paper-2:#1b1e24;
+      --ink:#e8e4da;
+      --muted:#a5a094;
+      --line:#333843;
+      --accent:#e0a15e;
+      --accent-2:#5fc8bc;
+      --accent-3:#b79cff;
+      --warn:#f0a07a;
+      --ok:#7fd39a;
+      --bad:#f08a8a;
+      --code:#23272f;
+      --shadow:0 1px 0 rgba(255,255,255,.03), 0 16px 40px rgba(0,0,0,.35);
+    }
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1200px 600px at 10% -10%, rgba(164,81,26,.08), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgba(15,107,99,.07), transparent 55%),
+      var(--paper);
+    color:var(--ink);
+    font:16px/1.78 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    text-rendering:optimizeLegibility;
+  }
+  .page{max-width:1040px;margin:0 auto;padding:48px 28px 80px;}
+  header.cover{
+    background:var(--paper-2);
+    border:1px solid var(--line);
+    border-radius:20px;
+    padding:44px 44px 36px;
+    box-shadow:var(--shadow);
+    position:relative;
+    overflow:hidden;
+  }
+  header.cover::before{
+    content:"";
+    position:absolute;inset:0 0 auto 0;height:5px;
+    background:linear-gradient(90deg,var(--accent),var(--accent-2) 55%,var(--accent-3));
+  }
+  .kicker{
+    font-size:12px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--accent);font-weight:700;margin-bottom:14px;
+  }
+  h1{
+    font-family:"Songti SC","Noto Serif SC",Georgia,"SimSun",serif;
+    font-size:42px;line-height:1.22;margin:0 0 10px;letter-spacing:.01em;
+  }
+  .subtitle{font-size:18px;color:var(--muted);margin:0 0 24px;}
+  .meta{
+    display:flex;flex-wrap:wrap;gap:8px 18px;
+    font-size:13px;color:var(--muted);
+    border-top:1px solid var(--line);padding-top:18px;
+  }
+  .meta b{color:var(--ink);font-weight:600;}
+  .verdict{
+    margin-top:26px;padding:20px 22px;border-radius:14px;
+    background:linear-gradient(135deg, rgba(164,81,26,.09), rgba(15,107,99,.06));
+    border:1px solid rgba(164,81,26,.28);
+  }
+  .verdict-main{font-size:19px;font-weight:750;margin-bottom:6px;color:var(--ink);}
+  .verdict p{margin:0;color:var(--muted);font-size:14.5px;}
+  nav.toc{
+    margin:26px 0 34px;padding:20px 24px;background:var(--paper-2);
+    border:1px solid var(--line);border-radius:14px;
+  }
+  nav.toc h2{font-size:13px;letter-spacing:.12em;color:var(--muted);margin:0 0 10px;font-weight:800;}
+  nav.toc ol{margin:0;padding-left:20px;columns:2;column-gap:36px;}
+  nav.toc li{margin:3px 0;font-size:14px;}
+  nav.toc a{color:var(--ink);text-decoration:none;border-bottom:1px solid transparent;}
+  nav.toc a:hover{color:var(--accent);border-bottom-color:var(--accent);}
+  section{margin:44px 0 0;}
+  h2{
+    font-family:"Songti SC","Noto Serif SC",Georgia,"SimSun",serif;
+    font-size:27px;line-height:1.3;margin:0 0 6px;letter-spacing:.01em;
+    padding-top:18px;border-top:1px solid var(--line);
+  }
+  h2 .num{color:var(--accent);font-family:-apple-system,"Segoe UI",sans-serif;font-size:14px;font-weight:700;letter-spacing:.1em;display:block;margin-bottom:8px;}
+  h3{font-size:18.5px;margin:28px 0 8px;line-height:1.4;}
+  h4{font-size:15.5px;margin:20px 0 6px;color:var(--ink);}
+  p{margin:8px 0 14px;}
+  ul,ol{margin:8px 0 16px;padding-left:24px;}
+  li{margin:5px 0;}
+  a{color:var(--accent-2);text-decoration-thickness:1px;text-underline-offset:3px;}
+  strong{font-weight:700;}
+  small{color:var(--muted);}
+  code{
+    font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    background:var(--code);padding:1px 5px;border-radius:5px;font-size:13px;
+  }
+  .tag{
+    display:inline-block;font-size:11px;font-weight:700;line-height:1;
+    padding:4px 7px;border-radius:999px;vertical-align:2px;margin-left:4px;
+    border:1px solid currentColor;white-space:nowrap;
+  }
+  .off{color:var(--ok);}
+  .inf{color:var(--accent-2);}
+  .test{color:var(--accent);}
+  .no{color:var(--bad);}
+  .callout{
+    border-left:4px solid var(--accent);
+    background:var(--paper-2);
+    padding:16px 20px;margin:18px 0;border-radius:0 12px 12px 0;
+    box-shadow:var(--shadow);
+  }
+  .callout.good{border-left-color:var(--ok);}
+  .callout.bad{border-left-color:var(--bad);}
+  .callout.info{border-left-color:var(--accent-2);}
+  .callout p:last-child{margin-bottom:0;}
+  .callout .label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;color:var(--muted);display:block;margin-bottom:4px;}
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+  .card{
+    background:var(--paper-2);border:1px solid var(--line);border-radius:14px;
+    padding:18px 20px;box-shadow:var(--shadow);
+  }
+  .card h4{margin-top:0;}
+  .card p:last-child{margin-bottom:0;}
+  .table-wrap{overflow-x:auto;margin:16px 0 20px;border:1px solid var(--line);border-radius:12px;background:var(--paper-2);}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;line-height:1.6;min-width:640px;}
+  th,td{padding:11px 13px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);}
+  th{background:rgba(164,81,26,.07);font-size:12px;letter-spacing:.04em;color:var(--ink);font-weight:750;white-space:nowrap;}
+  tr:last-child td{border-bottom:none;}
+  td.center,th.center{text-align:center;}
+  .rate{font-weight:800;white-space:nowrap;}
+  .rate.a{color:var(--ok);}
+  .rate.b{color:var(--accent-2);}
+  .rate.c{color:var(--accent);}
+  .rate.d{color:var(--bad);}
+  .diagram{
+    background:var(--paper-2);border:1px solid var(--line);border-radius:14px;
+    padding:22px;margin:18px 0;box-shadow:var(--shadow);
+    display:grid;grid-template-columns:1fr 1fr;gap:14px;
+  }
+  .lane{border:1px dashed var(--line);border-radius:12px;padding:14px;}
+  .lane-label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:800;margin-bottom:10px;}
+  .node{
+    border:1px solid var(--line);background:rgba(164,81,26,.05);
+    border-radius:9px;padding:9px 11px;font-size:13px;margin:7px 0;
+  }
+  .node b{display:block;font-size:13.5px;margin-bottom:1px;}
+  .node span{color:var(--muted);font-size:12px;}
+  .node.accent{border-color:rgba(15,107,99,.45);background:rgba(15,107,99,.07);}
+  .arrow{text-align:center;color:var(--muted);font-size:12px;margin:2px 0;}
+  .pill-row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px;}
+  .pill{font-size:12.5px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--paper-2);color:var(--muted);}
+  .steps{counter-reset:step;list-style:none;padding-left:0;}
+  .steps li{position:relative;padding-left:38px;margin:12px 0;}
+  .steps li::before{
+    counter-increment:step;content:counter(step);
+    position:absolute;left:0;top:4px;width:24px;height:24px;border-radius:50%;
+    background:var(--accent);color:#fff;font-size:12px;font-weight:800;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .kv{font-size:13.5px;}
+  .kv td:first-child{width:190px;color:var(--muted);white-space:nowrap;}
+  footer{
+    margin-top:56px;padding-top:22px;border-top:1px solid var(--line);
+    font-size:12.5px;color:var(--muted);
+  }
+  .anchor{scroll-margin-top:24px;}
+  @media (max-width:760px){
+    .page{padding:24px 16px 60px;}
+    header.cover{padding:30px 22px 26px;border-radius:16px;}
+    h1{font-size:31px;}
+    .subtitle{font-size:16px;}
+    nav.toc ol{columns:1;}
+    .grid-2,.diagram{grid-template-columns:1fr;}
+    h2{font-size:23px;}
+    table{min-width:560px;}
+  }
+  @page{size:A4;margin:15mm 14mm 16mm;}
+  @media print{
+    body{background:#fff;color:#000;font-size:10.5pt;line-height:1.62;}
+    .page{max-width:none;padding:0;}
+    header.cover, .card, .callout, .table-wrap, .diagram, nav.toc{box-shadow:none;}
+    nav.toc{break-after:page;}
+    nav.toc ol{columns:2;}
+    section{break-inside:auto;}
+    h2,h3,h4{break-after:avoid;}
+    .grid-2,.diagram{grid-template-columns:1fr 1fr;}
+    .card,.callout,tr{break-inside:avoid;}
+    table{min-width:0;font-size:8.6pt;}
+    th,td{padding:7px 8px;}
+    a{color:#000;text-decoration:none;}
+    .tag{border-color:#666;}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="cover">
+  <div class="kicker">mc团队 · 架构评审 · 可行性研究</div>
+  <h1>歌词全息投影模组</h1>
+  <p class="subtitle">《我的世界》网易版 ModSDK 技术可行性评估与架构方案</p>
+  <div class="meta">
+    <span><b>版本</b> v0.1（评审稿）</span>
+    <span><b>日期</b> 2026-12-18</span>
+    <span><b>作者</b> 陈启明（模组架构）</span>
+    <span><b>范围</b> 可行性 / 架构 / MVP，不含正式代码</span>
+    <span><b>依据</b> 网易开发者文档 + 团队 ModSDK 知识库 + mc2 仓库现状</span>
+  </div>
+  <div class="verdict">
+    <div class="verdict-main">结论：整体可做，但“自动识别用户正在播放的歌曲”在原版 ModSDK 内不可实现，必须从产品目标中移除或降级。</div>
+    <p>可行的产品形态是：<strong>内置（原创/授权）曲库 + 作者标注的歌词/节拍时间轴 + 客户端本地时钟 + 世界坐标文字面板</strong>。像素风与逐字跳动属于“表现增强”，需要预烘焙贴图或大量文字面板，成本和风险显著上升，建议放到第二阶段。</p>
+  </div>
+</header>
+
+<nav class="toc">
+  <h2>报告目录</h2>
+  <ol>
+    <li><a href="#s1">结论摘要与可行性评级</a></li>
+    <li><a href="#s2">需求拆解与判定标准</a></li>
+    <li><a href="#s3">音频识别：能力边界与替代路径</a></li>
+    <li><a href="#s4">悬浮像素文字：渲染方案对比</a></li>
+    <li><a href="#s5">节拍同步：时钟、误差与对齐策略</a></li>
+    <li><a href="#s6">多人联机：同步与性能开销</a></li>
+    <li><a href="#s7">版权与审核风险</a></li>
+    <li><a href="#s8">三套架构方案与推荐</a></li>
+    <li><a href="#s9">MVP 范围与验证步骤</a></li>
+    <li><a href="#s10">待实测清单与参考资料</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<!-- ============ 1 ============ -->
+<section id="s1" class="anchor">
+  <h2><span class="num">01 / SUMMARY</span>结论摘要与可行性评级</h2>
+
+  <div class="grid-2">
+    <div class="card">
+      <h4>可以做</h4>
+      <ul>
+        <li>内置原创/授权歌曲，播放音频并显示同步歌词</li>
+        <li>角色前方世界坐标悬浮文字，跟随角色、面向相机、受地形遮挡</li>
+        <li>按作者标注的节拍图做缩放、位移、颜色、粒子律动</li>
+        <li>单机、局域网与联机大厅的基础会话同步</li>
+        <li>玩家点歌、歌单、音量/延迟校准、显示开关</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>不能做 / 不建议做</h4>
+      <ul>
+        <li>捕获系统音频、设备音频、麦克风或外部音乐</li>
+        <li>实时听歌识曲、自动匹配歌词与节拍</li>
+        <li>在游戏内调用第三方识别服务或上传音频</li>
+        <li>用原版 ModSDK 直接拿到“当前播放歌曲”的元数据</li>
+        <li>把流行歌曲原声/歌词直接打进组件包</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>子能力</th><th class="center">可行性</th><th>结论与理由</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>识别设备/系统/麦克风音频</td>
+          <td class="center"><span class="rate d">不可行</span></td>
+          <td>ModSDK 接口索引中只有“音效播放”分类，没有音频采集、麦克风、语音或识别接口；脚本运行在引擎沙箱内，不能调用 Android/iOS 媒体会话或原生插件。<span class="tag off">官方</span><span class="tag test">待版本复核</span></td>
+        </tr>
+        <tr>
+          <td>内置曲库 + 歌词时间轴</td>
+          <td class="center"><span class="rate a">可行</span></td>
+          <td>音频播放、时间轴、文字显示均有现成接口；同步精度只取决于本地时钟与标注质量，是唯一能稳定交付的主路径。</td>
+        </tr>
+        <tr>
+          <td>世界坐标悬浮文字</td>
+          <td class="center"><span class="rate a">可行</span></td>
+          <td>官方“文字面板”（TextBoard）支持世界坐标、绑定实体、朝向相机、深度测试、缩放与颜色，正好覆盖“全息投影”的核心需求。<span class="tag off">官方</span></td>
+        </tr>
+        <tr>
+          <td>像素字体 / 逐字跳动</td>
+          <td class="center"><span class="rate c">有条件</span></td>
+          <td>文字面板不能换字体，无法保证像素风；真正的像素字需要预烘焙图片 + 序列帧，或逐字生成面板/实体，成本与性能风险明显上升。</td>
+        </tr>
+        <tr>
+          <td>节拍同步</td>
+          <td class="center"><span class="rate a">可行</span></td>
+          <td>用作者标注的 BPM/节拍表 + 客户端单调时钟 + 用户校准，误差可控制在几十毫秒；实时检测音频节拍不可行。</td>
+        </tr>
+        <tr>
+          <td>多人联机同步</td>
+          <td class="center"><span class="rate b">可行</span></td>
+          <td>服务端只同步“歌名/开始时间/状态”，客户端本地播放与渲染；重点是迟到加入、音频无法 seek、可见数量预算。</td>
+        </tr>
+        <tr>
+          <td>版权与审核合规</td>
+          <td class="center"><span class="rate c">有条件</span></td>
+          <td>歌词、原声、封面、识别服务分别涉及不同权利；只有原创、委托创作、公版文本 + 自录音频等路径可控。</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout bad">
+    <span class="label">产品决策建议</span>
+    <p>把“自动识别正在播放的歌曲”改成“点歌 / 选歌 + 内置曲库”，宣传语不要出现“听歌识曲”“AI 识别”。如果产品必须保留“识别”概念，只能做成“玩家选歌后由系统匹配歌词”的伪识别，并在 UI 上明确是曲库匹配，避免审核与用户预期风险。</p>
+  </div>
+</section>
+
+<!-- ============ 2 ============ -->
+<section id="s2" class="anchor">
+  <h2><span class="num">02 / SCOPE</span>需求拆解与判定标准</h2>
+
+  <p>原需求可以拆成五个独立能力。它们的可行性差异很大，不能作为一个整体来判断。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>编号</th><th>能力</th><th>用户可见行为</th><th>技术判定</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>F1</td><td>音频识别</td><td>自动知道用户在听什么歌</td><td><span class="rate d">不可行</span>，必须替换为曲库/手动选择</td></tr>
+        <tr><td>F2</td><td>歌词渲染</td><td>角色前方出现像素小字</td><td><span class="rate a">可行</span>，原生文字面板；像素风需增强</td></tr>
+        <tr><td>F3</td><td>节拍律动</td><td>文字随鼓点跳动</td><td><span class="rate a">可行</span>，用标注时间轴而非实时检测</td></tr>
+        <tr><td>F4</td><td>多人同步</td><td>其他玩家也能看到并大致对齐</td><td><span class="rate b">可行</span>，会话级同步，非逐帧同步</td></tr>
+        <tr><td>F5</td><td>版权合规</td><td>可上架、可长期运营</td><td><span class="rate c">有条件</span>，取决于曲库来源</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>本报告的判定标准：<strong>“可行”</strong>指用官方 ModSDK 能稳定实现且通过真机验证；<strong>“有条件”</strong>指需要额外内容生产、性能妥协或授权；<strong>“不可行”</strong>指官方接口层没有能力，且没有合规的绕过路径。</p>
+
+  <div class="callout info">
+    <span class="label">证据标记说明</span>
+    <p><span class="tag off">官方</span> 已在网易开发者文档/接口页确认；<span class="tag inf">推断</span> 基于官方能力的工程判断；<span class="tag test">待实测</span> 官方未给数字或未在目标版本验证，落地前必须用 MC Studio 真机测试。</p>
+  </div>
+</section>
+
+<!-- ============ 3 ============ -->
+<section id="s3" class="anchor">
+  <h2><span class="num">03 / AUDIO</span>音频识别：能力边界与替代路径</h2>
+
+  <h3>3.1 ModSDK 到底能碰音频到什么程度</h3>
+  <p>网易 ModSDK 的“音效”分类只有播放与控制类接口，包括 <code>PlayCustomMusic</code>、<code>PlayGlobalCustomMusic</code>、<code>PlayCustomUIMusic</code>、<code>DisableOriginMusic</code>、<code>StopCustomMusic</code>、<code>SetCustomMusicLoop</code> 等。<span class="tag off">官方</span> 它们解决的是“让游戏播放一个已注册的音效”，不是“读取正在播放的声音”。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>能力</th><th>官方接口现状</th><th>对本项目的含义</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>播放自定义音乐</td><td>客户端 <code>PlayGlobalCustomMusic</code> / <code>PlayCustomMusic</code>，需在资源包注册 sound_definitions</td><td>可做内置曲库与音频播放</td></tr>
+        <tr><td>获取播放进度</td><td>接口只返回播放 id，没有“当前播放到第几秒”的查询</td><td>必须自建本地时钟，不能靠引擎回调对拍</td></tr>
+        <tr><td>读取系统媒体信息</td><td>无接口；无法访问 Android MediaSession、iOS Now Playing</td><td>不可能知道用户在听什么</td></tr>
+        <tr><td>麦克风 / 录音</td><td>无接口；脚本沙箱没有设备权限与原生扩展机制</td><td>不可能做环境音采集或哼唱识别</td></tr>
+        <tr><td>音频特征/DSP</td><td>无 FFT、无 PCM 数据、无节拍检测接口 <span class="tag inf">推断</span></td><td>实时鼓点检测不可行</td></tr>
+        <tr><td>访问第三方服务</td><td>官方未提供通用 HTTP/识别 SDK；Python 2 环境不能 pip 安装 <span class="tag inf">推断</span></td><td>即使有网络，也没有音频可上传</td></tr>
+        <tr><td>原生插件</td><td>ModSDK 不支持注入原生代码或第三方动态库 <span class="tag inf">推断</span></td><td>无法用 Android/iOS SDK 绕过</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout bad">
+    <span class="label">硬结论</span>
+    <p>“自动识别用户正在播放的歌曲”在《我的世界》网易版 ModSDK 内<strong>没有技术路径</strong>。这不是“难”或“性能问题”，而是接口层不存在音频输入；任何声称能在组件内实现听歌识曲的方案，都需要场外伴侣 App、系统级权限或原生插件，均超出 ModSDK 边界，且会引入隐私、外链与审核风险。</p>
+  </div>
+
+  <h3>3.2 可落地的替代路径</h3>
+  <p>替代路径的核心区别是：<strong>歌曲从哪来、歌词和节拍从哪来、同步靠什么</strong>。下面按推荐度排序。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>路径</th><th>做法</th><th>体验</th><th>成本</th><th>主要风险</th><th class="center">建议</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>A. 内置曲库 + 歌词/节拍时间轴</strong></td>
+          <td>组件包内置音频（原创/授权），每首歌配一份 JSON：歌词行、逐行起止、BPM、节拍表、偏移量。玩家点歌后本地播放并对齐。</td>
+          <td>覆盖曲库内歌曲；同步最稳（目标 ±50ms 内）；无识别感，但操作最少。</td>
+          <td>中</td>
+          <td>版权；包体；曲库更新需发版。</td>
+          <td class="center"><span class="rate a">主路径</span></td>
+        </tr>
+        <tr>
+          <td><strong>B. 资源包音频 + 时间轴</strong></td>
+          <td>与 A 相同，但音频走资源包 sound_definitions，用 <code>stream</code> 控制大文件加载；可设循环与音量。</td>
+          <td>与 A 基本一致；长音频的内存压力更可控。</td>
+          <td>中</td>
+          <td>音频版权；流式音频同时只能一个实例，重复调用会从头播放。<span class="tag off">官方</span></td>
+          <td class="center"><span class="rate a">推荐</span></td>
+        </tr>
+        <tr>
+          <td><strong>C. 外部音乐跟拍</strong></td>
+          <td>玩家用手机/电脑自己放歌，模组只提供节拍器、歌词板与手动“开始/对齐”按钮；玩家用 tap tempo 或滑块对齐。</td>
+          <td>曲库无限，但需要 3–5 步操作；歌词无法自动匹配；对齐误差约 ±100–300ms，听感上“差半拍”很常见。</td>
+          <td>低</td>
+          <td>体验不稳定；用户不会校准；版权仍在玩家侧。</td>
+          <td class="center"><span class="rate c">补充模式</span></td>
+        </tr>
+        <tr>
+          <td><strong>D. 玩家手动选歌/歌单</strong></td>
+          <td>UI 里选歌，服务端校验曲库 id，客户端播放。可以包装成“点歌台”。</td>
+          <td>无识别，但可控、可预期；是任何曲库方案的前置能力。</td>
+          <td>低</td>
+          <td>无技术风险；需要 UI/权限/冷却。</td>
+          <td class="center"><span class="rate a">MVP 必备</span></td>
+        </tr>
+        <tr>
+          <td><strong>E. 手工 BPM / 节拍图</strong></td>
+          <td>作者为每首歌标注 BPM 与偏移；或玩家输入 BPM，模组按固定网格打拍。</td>
+          <td>适合鼓点明显的歌；纯音乐/自由节奏会“踩不准”；歌词仍需作者标注。</td>
+          <td>低</td>
+          <td>标注工作量；不同段落变速需分段。</td>
+          <td class="center"><span class="rate b">时间轴基础</span></td>
+        </tr>
+        <tr>
+          <td><strong>F. 第三方识别 / 伴侣 App</strong></td>
+          <td>场外 App 识别后把歌名输入游戏，或游戏内调用云识别。</td>
+          <td>理论上覆盖任意歌，但需要跳出游戏、授权麦克风、联网上传。</td>
+          <td>高</td>
+          <td>隐私与个人信息合规；外链/第三方服务审核；接口与网络不可用；商业授权费用。</td>
+          <td class="center"><span class="rate d">不建议</span></td>
+        </tr>
+        <tr>
+          <td><strong>G. 伪识别</strong></td>
+          <td>玩家点“识别”后，系统从曲库里匹配一首最接近的歌，或让玩家确认。</td>
+          <td>本质是 D；如果文案诚实，可作为趣味交互。</td>
+          <td>低</td>
+          <td>容易被理解为“真识别”，造成预期落差与审核质疑。</td>
+          <td class="center"><span class="rate c">谨慎</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>3.3 体验差距量化</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>维度</th><th>真·自动识别（不可行）</th><th>内置曲库（A/B）</th><th>外部跟拍（C）</th><th>手动 BPM（E）</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>覆盖歌曲</td><td>任意</td><td>仅曲库</td><td>任意</td><td>节奏明显的歌</td></tr>
+        <tr><td>玩家操作</td><td>0 步</td><td>选歌 1–2 步</td><td>放歌 + 对齐 3–5 步</td><td>输入/选择 2 步</td></tr>
+        <tr><td>歌词准确度</td><td>依赖识别服务</td><td>作者标注，准确</td><td>无自动歌词</td><td>需另配歌词</td></tr>
+        <tr><td>同步误差（目标）</td><td>—</td><td>±50ms 内</td><td>±100–300ms</td><td>±50–150ms</td></tr>
+        <tr><td>可上架性</td><td>不可行</td><td>取决于授权</td><td>取决于玩家行为</td><td>取决于授权</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout good">
+    <span class="label">推荐组合</span>
+    <p>以 <strong>A/B（内置曲库 + 时间轴）</strong>为主路径，保证“点歌即唱、歌词准确”；把 <strong>C（外部跟拍）</strong>作为“派对模式”补充，明确提示“需要手动对齐”。不做 F，不做真识别宣传。</p>
+  </div>
+</section>
+
+<!-- ============ 4 ============ -->
+<section id="s4" class="anchor">
+  <h2><span class="num">04 / RENDER</span>悬浮像素文字：渲染方案对比</h2>
+
+  <h3>4.1 先说结论</h3>
+  <p>官方提供了一个非常契合的接口：<strong>文字面板（TextBoard）</strong>。它能在世界坐标创建文字、绑定实体、始终朝向相机、开关深度测试、改颜色/背景/缩放、动态改文本。<span class="tag off">官方</span> 对“可读的悬浮歌词”来说，这是成本最低、风险最小的方案。</p>
+  <p>但它有一个关键限制：<strong>字体由引擎决定，接口没有字体、字号、行高、对齐、逐字控制参数</strong>。因此它能做“全息歌词”，但不保证“像素字体”。真正的像素风需要走预烘焙贴图或逐字对象，属于另一个成本量级。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>方案</th><th class="center">世界坐标</th><th class="center">跟随角色</th><th class="center">朝向相机</th><th class="center">地形遮挡</th><th class="center">像素风</th><th class="center">动态文本</th><th class="center">中文</th><th class="center">性能</th><th class="center">工作量</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>文字面板 TextBoard</strong></td>
+          <td class="center">强</td><td class="center">强（绑定实体）</td><td class="center">强（faceCamera）</td><td class="center">强（深度测试）</td><td class="center">弱</td><td class="center">强</td><td class="center">强</td><td class="center">高</td><td class="center">低</td>
+        </tr>
+        <tr>
+          <td><strong>序列帧平面（烘焙图片）</strong></td>
+          <td class="center">强</td><td class="center">强（绑定实体/骨骼）</td><td class="center">强</td><td class="center">强（深度测试）</td><td class="center">强（点滤波）</td><td class="center">中（换图/切换特效）</td><td class="center">强（整行烘焙）</td><td class="center">中</td><td class="center">中</td>
+        </tr>
+        <tr>
+          <td><strong>粒子特效</strong></td>
+          <td class="center">强</td><td class="center">中</td><td class="center">强（公告板）</td><td class="center">中</td><td class="center">强</td><td class="center">弱</td><td class="center">弱</td><td class="center">低（数量大）</td><td class="center">高</td>
+        </tr>
+        <tr>
+          <td><strong>自定义实体 + 模型</strong></td>
+          <td class="center">强</td><td class="center">强</td><td class="center">中（需骨骼/朝向）</td><td class="center">强</td><td class="center">强</td><td class="center">中（换模型/贴图）</td><td class="center">中（字模/烘焙）</td><td class="center">低–中（实体数）</td><td class="center">高</td>
+        </tr>
+        <tr>
+          <td><strong>自定义 UI</strong></td>
+          <td class="center">弱（屏幕空间）</td><td class="center">弱（需投影）</td><td class="center">不适用</td><td class="center">弱（永远在前）</td><td class="center">中（图片字体）</td><td class="center">强</td><td class="center">强</td><td class="center">高</td><td class="center">中</td>
+        </tr>
+        <tr>
+          <td><strong>自定义方块点阵</strong></td>
+          <td class="center">强</td><td class="center">弱</td><td class="center">弱</td><td class="center">强</td><td class="center">强（16px/面）</td><td class="center">中</td><td class="center">弱（字模巨大）</td><td class="center">低（方块数）</td><td class="center">高</td>
+        </tr>
+        <tr>
+          <td><strong>命名牌 / 告示牌</strong></td>
+          <td class="center">强</td><td class="center">强</td><td class="center">强</td><td class="center">强</td><td class="center">弱</td><td class="center">中</td><td class="center">强</td><td class="center">高</td><td class="center">低</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p><small>“强/中/弱”为本报告基于接口能力与工程经验的相对评级；性能与上限均需真机实测，不能当官方指标使用。</small></p>
+
+  <h3>4.2 文字面板（TextBoard）能做什么</h3>
+  <p>官方接口位于客户端组件 <code>TextBoardComponentClient</code>，关键能力如下：<span class="tag off">官方</span></p>
+  <ul>
+    <li><strong>世界坐标创建</strong>：<code>CreateTextBoardInWorld(text, textColor, boardColor, faceCamera)</code>，返回 boardId。</li>
+    <li><strong>绑定实体</strong>：<code>SetBoardBindEntity(boardId, entityId, offset, rot)</code>，用相对偏移把文字固定在角色前上方；传 <code>None</code> 可解绑为世界坐标。</li>
+    <li><strong>朝向与遮挡</strong>：<code>SetBoardFaceCamera</code> 控制始终面向相机；<code>SetBoardDepthTest</code> 默认开启，开启时会被地形正常遮挡。</li>
+    <li><strong>位置/旋转/缩放/颜色</strong>：<code>SetBoardPos</code>、<code>SetBoardRot</code>、<code>SetBoardScale</code>、<code>SetBoardTextColor</code>、<code>SetBoardBackgroundColor</code>。</li>
+    <li><strong>动态文本</strong>：<code>SetText</code> 可改内容；适合每行歌词切换，不适合每帧刷新。</li>
+    <li><strong>维度行为</strong>：切换维度后，非本维度创建且未绑定实体的面板会自动隐藏，回到该维度再显示；绑定实体可规避大部分问题。</li>
+  </ul>
+
+  <h4>已知限制与风险</h4>
+  <ul>
+    <li><strong>字体不可控</strong>：没有字体族、字号、字重、行高、对齐参数；无法指定像素字体，渲染是引擎默认字体。<span class="tag test">待实测外观</span></li>
+    <li><strong>无逐字控制</strong>：只能整块缩放/改色/换文本；逐字跳动需要拆成多个面板，数量和性能未知。</li>
+    <li><strong>容量未知</strong>：官方未给单条文本长度、同屏面板数量、每帧更新频率的上限；必须压测。<span class="tag test">待实测</span></li>
+    <li><strong>版本依赖</strong>：文档存在于当前 1-ModAPI，但 3.2 更新日志未单列；发布前要锁定目标 ModAPI/客户端版本并做存在性检测。<span class="tag test">待实测</span></li>
+    <li><strong>平面裁剪</strong>：本质是面向相机的平面，贴近墙壁/地面时会插入几何体，出现半截被裁掉；需要留出安全距离并做近相机淡出。</li>
+    <li><strong>透明排序</strong>：多个半透明面板重叠时可能出现排序闪烁；背景色建议低透明度或干脆不设。</li>
+    <li><strong>第一人称遮挡视线</strong>：文字若在角色正前方，第一人称会挡住准星；需要偏移到侧上方，或第一人称只显示 HUD。</li>
+  </ul>
+
+  <h3>4.3 像素风的四条实现路径</h3>
+
+  <div class="card">
+    <h4>P1 预烘焙整行歌词贴图 + 序列帧平面（推荐用于像素风）</h4>
+    <p>离线用像素字体把每行歌词渲染成 PNG（可带描边/发光），在资源包里注册为序列帧特效；运行时每个当前行创建一个平面，开启点滤波、朝向相机、深度测试，按节拍做缩放/位移/颜色。<span class="tag off">官方</span> 序列帧支持 <code>SetUsePointFiltering</code>、<code>SetFaceCamera</code>、<code>SetDeepTest</code>、<code>SetScale</code>、<code>SetLayer</code>，并可绑定实体或骨骼。</p>
+    <p><strong>优点</strong>：真正的像素字体；中文可整行烘焙，不受字库限制；表现力强。<strong>代价</strong>：文本是静态图片，不能运行时改字；每行一张图，内容生产管线重；需要控制贴图内存（官方总图片内存 ≤100M）。</p>
+  </div>
+
+  <div class="card" style="margin-top:14px;">
+    <h4>P2 5×7 字模图集 + 逐字平面（仅适合 ASCII/数字）</h4>
+    <p>把 26 个字母、数字、符号做成一张字模图集，每个字符一个平面，按字宽排布。中文常用字 3500+，图集规模和 draw call 都会失控；只适合英文歌名、BPM、分数等短文本。</p>
+  </div>
+
+  <div class="card" style="margin-top:14px;">
+    <h4>P3 粒子点阵（不推荐做主文字）</h4>
+    <p>一个 5×7 字符需要 35 个粒子，一行 20 字就是 700 个粒子；再乘上玩家数量和节拍动画，粒子预算很快爆掉。粒子更适合做下拍爆点、星光、残影等<strong>点缀</strong>，不适合承载歌词主体。</p>
+  </div>
+
+  <div class="card" style="margin-top:14px;">
+    <h4>P4 文字面板 + 方块字符拼字（实验，不建议）</h4>
+    <p>用 <code>█</code>、<code>▀</code> 等方块字符在文字面板里拼出点阵。理论上能得到“像素感”，但默认字体不保证等宽，中文逐字拼点阵的字符数爆炸，可读性和性能都不可控。不建议进入产品。</p>
+  </div>
+
+  <div class="callout info">
+    <span class="label">取舍建议</span>
+    <p>如果“像素风”是<strong>硬性美术要求</strong>，选 P1：接受“歌词是烘焙图片、不能运行时改字”的代价。如果“全息歌词、可读、可动态换行”优先，选 TextBoard，把“像素”降级为深色背景 + 亮色描边 + 点阵粒子点缀的<strong>近似风格</strong>。两者可以在同一套时间轴上共存，按歌曲配置切换。</p>
+  </div>
+
+  <h3>4.4 视角跟随、遮挡与分辨率</h3>
+  <ul>
+    <li><strong>跟随</strong>：优先用 <code>SetBoardBindEntity</code> 绑定玩家，偏移取角色局部坐标，例如前方 1.2–1.8 格、上方 1.8–2.2 格；绑定后位置随角色移动/转向，避免每帧手算世界坐标。</li>
+    <li><strong>朝向</strong>：<code>faceCamera=True</code> 做公告板；如果希望文字固定贴在角色前方（不随镜头转），则关闭并设置旋转，但侧面看会变成一条线，不推荐。</li>
+    <li><strong>遮挡</strong>：深度测试保持开启，文字被墙挡住才像“全息投影”；关闭会变成穿墙 X 光，破坏沉浸感。若担心文字被地形裁切，把面板放在离角色更近、离墙更远的位置，并按相机距离做透明度淡出。</li>
+    <li><strong>第一/第三人称</strong>：第一人称下，角色前方 1.5 格的文字会占据视野中心。建议第一人称隐藏自己的面板、改用底部 HUD；第三人称显示全息。其他玩家的面板始终显示。</li>
+    <li><strong>像素分辨率</strong>：烘焙图按“目标距离 8 格时 1 文本像素 ≈ 1 屏幕像素”设计；中文单字 10–12px、拉丁 5–7px 起步；缩放必须整数倍，点滤波开启，避免双线性模糊。</li>
+    <li><strong>距离分级</strong>：8 格内完整显示；8–16 格只显示当前行；16 格以上隐藏或只保留一个光点。每 250ms 评估一次，不要每帧遍历。</li>
+  </ul>
+</section>
+
+<!-- ============ 5 ============ -->
+<section id="s5" class="anchor">
+  <h2><span class="num">05 / SYNC</span>节拍同步：时钟、误差与对齐策略</h2>
+
+  <h3>5.1 时钟模型</h3>
+  <p>没有音频采集，就没有“从声音反推节拍”。正确做法是<strong>以播放指令为起点，用本地单调时钟推进作者标注的时间轴</strong>：</p>
+  <div class="callout">
+    <span class="label">时间轴公式（设计约定，不是代码）</span>
+    <p><code>t = 本地单调时间 − 播放起点 − 输出延迟 − 用户校准偏移</code></p>
+    <p><code>行索引</code>：在按 <code>startMs</code> 排序的歌词表中二分/指针推进；<code>节拍相位</code>：<code>((t − beatOffset) mod beatMs) / beatMs</code>。</p>
+  </div>
+  <p>关键点：<strong>引擎不提供播放进度查询</strong>，所以时钟必须自己维护；音频只负责“响”，画面只负责“按同一个时钟演”。</p>
+
+  <h3>5.2 误差来源</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>误差源</th><th>典型量级</th><th>能否测量</th><th>缓解方式</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>音频输出延迟（有线/扬声器）</td><td>20–80ms</td><td>否</td><td>用户校准偏移；整体提前/延后</td></tr>
+        <tr><td>蓝牙耳机/音箱</td><td>100–300ms</td><td>否</td><td>校准；提示使用有线或外放</td></tr>
+        <tr><td>流式音频启动缓冲</td><td>50–300ms</td><td>否</td><td>首次播放前静音预热；用固定 lead-in；校准</td></tr>
+        <tr><td>本地时钟漂移</td><td>&lt;20ms/分钟</td><td>可间接</td><td>每行/每段重新锚定；长歌分段</td></tr>
+        <tr><td>客户端帧率</td><td>16–33ms（30–60fps）</td><td>是</td><td>动画按时间插值，不按帧数</td></tr>
+        <tr><td>服务端 Tick</td><td>50ms（20 tick/s）</td><td>是</td><td>只用于会话状态，不用于逐拍</td></tr>
+        <tr><td>网络延迟/抖动</td><td>30–200ms</td><td>部分</td><td>相对倒计时；lead-in 吸收；不做逐拍同步</td></tr>
+        <tr><td>人工标注误差</td><td>10–30ms</td><td>是</td><td>波形对齐、试听复核、逐行微调</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p><small>以上为工程经验值，不是网易官方指标；不同设备差异很大，必须以真机校准结果为准。</small></p>
+
+  <h3>5.3 对齐策略</h3>
+  <ol class="steps">
+    <li><strong>3–2–1 倒计时</strong>：服务端下发 <code>startDelayMs</code>（建议 2000–4000ms），所有客户端收到后本地倒计时，再同时开始播放与时间轴。倒计时把网络抖动吸收掉，比“服务端绝对时间戳”可靠。</li>
+    <li><strong>作者标注节拍图</strong>：每首歌给出 BPM、首拍偏移、分段变速表；不要尝试运行时检测鼓点。</li>
+    <li><strong>用户校准</strong>：设置页提供“节拍校准”，用固定 click 轨让玩家按拍，记录平均偏移；按设备保存到客户端 Config。蓝牙设备单独一套偏移。</li>
+    <li><strong>分段重锚</strong>：每到副歌/段落边界，用标注时间重新对齐一次；若漂移超过阈值（如 120ms），重启当前段落音频（流式音频可从头播放）。</li>
+    <li><strong>视觉预判</strong>：动画比音频提前 1 帧（约 16–33ms）触发，抵消显示管线延迟；具体数值进校准项。</li>
+    <li><strong>文本节流</strong>：只在行切换时 <code>SetText</code>；缩放/颜色动画以 10–20Hz 更新，不在每帧改文本。</li>
+  </ol>
+
+  <h3>5.4 指标</h3>
+  <div class="table-wrap">
+    <table class="kv">
+      <tbody>
+        <tr><td>单机、校准后</td><td>音画偏差目标 <strong>≤80ms</strong>；≤50ms 为优秀，&gt;150ms 会被明显感知为“没踩上”。</td></tr>
+        <tr><td>联机玩家之间</td><td>目标 <strong>≤150ms</strong>；不追求逐帧一致，只要求“听起来是同一拍”。</td></tr>
+        <tr><td>90 秒歌曲漂移</td><td>目标 <strong>&lt;100ms</strong>；超过则启用分段重锚或缩短单曲时长。</td></tr>
+        <tr><td>动画帧率</td><td>视觉更新 10–20Hz 足够；客户端渲染帧率保持 30fps 以上。</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>5.5 律动表现设计</h3>
+  <p>“跟随节拍跳动”不等于每帧改文本。推荐组合：</p>
+  <ul>
+    <li><strong>整行缩放脉冲</strong>：下拍从 1.00 → 1.06 → 1.00，持续 120–180ms，用缓出曲线。</li>
+    <li><strong>垂直浮动</strong>：整行随相位做 ±0.05 格的轻微上下浮动，避免眩晕。</li>
+    <li><strong>颜色闪动</strong>：下拍文字颜色提亮，弱拍回落；透明度保持可读。</li>
+    <li><strong>粒子点缀</strong>：下拍在文字两侧各放一次短寿命粒子，不要逐字放。</li>
+    <li><strong>逐字跳动</strong>：仅在 TextBoard 数量压测通过后，用“当前词”单独面板实现；不要一开始就做全句逐字。</li>
+  </ul>
+</section>
+
+<!-- ============ 6 ============ -->
+<section id="s6" class="anchor">
+  <h2><span class="num">06 / MULTIPLAYER</span>多人联机：同步与性能开销</h2>
+
+  <h3>6.1 权威划分</h3>
+  <div class="diagram">
+    <div class="lane">
+      <div class="lane-label">服务端（权威）</div>
+      <div class="node"><b>曲库注册表</b><span>songId、时长、BPM、授权状态；只读配置</span></div>
+      <div class="node"><b>会话服务</b><span>谁在唱、何时开始、是否允许点歌、冷却</span></div>
+      <div class="node"><b>同步广播</b><span>仅在开始/停止/切换时发包</span></div>
+      <div class="node"><b>持久化</b><span>ExtraData：上次歌曲、偏好、权限（可选）</span></div>
+    </div>
+    <div class="lane">
+      <div class="lane-label">客户端（表现）</div>
+      <div class="node accent"><b>音频控制</b><span>PlayGlobalCustomMusic / 停止 / 音量</span></div>
+      <div class="node accent"><b>时间轴引擎</b><span>本地单调时钟 + 歌词/节拍表 + 校准</span></div>
+      <div class="node accent"><b>渲染层</b><span>TextBoard 或序列帧平面 + 粒子点缀</span></div>
+      <div class="node accent"><b>UI</b><span>点歌、歌单、校准、显示开关</span></div>
+    </div>
+  </div>
+  <p>原则：<strong>服务端不渲染、不播音频；客户端不写权威数据</strong>。音频必须在客户端播放（接口本身就是客户端），所以“所有人听到同一帧”在物理上不可能，只能做到“同一拍”。</p>
+
+  <h3>6.2 同步协议（事件级）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>事件</th><th>方向</th><th>负载（示意）</th><th>频率</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>mclyrics_play_req</code></td><td>客户端 → 服务端</td><td>songId</td><td>玩家操作时</td><td>服务端校验曲库、权限、冷却；客户端不能直接播</td></tr>
+        <tr><td><code>mclyrics_session</code></td><td>服务端 → 全部/指定</td><td>songId, startDelayMs, chartRev, sessionId</td><td>开始/切换时</td><td>客户端收到后本地倒计时；<code>chartRev</code> 防止新旧曲谱不一致</td></tr>
+        <tr><td><code>mclyrics_stop</code></td><td>服务端 → 全部</td><td>sessionId</td><td>停止时</td><td>客户端停止音频与渲染，清理面板</td></tr>
+        <tr><td><code>mclyrics_peer_state</code></td><td>服务端 → 附近客户端</td><td>playerId, songId, startDelayMs, lineIdx</td><td>状态变化/加入时</td><td>用于别人看到你的全息；不要每拍发</td></tr>
+        <tr><td><code>mclyrics_calib</code></td><td>客户端本地</td><td>offsetMs, deviceTag</td><td>设置时</td><td>只存客户端 Config，不上传</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>负载控制在<strong>几百字节以内</strong>，单玩家下行不超过约 1 条/秒；所有“节拍/动画”都在客户端由时间轴推导，不走网络。<span class="tag inf">推断</span> 官方未给网络包体/频率硬指标。</p>
+
+  <h3>6.3 迟到加入、切维度与断线</h3>
+  <ul>
+    <li><strong>音频不能 seek</strong>：<code>PlayCustomMusic</code> 没有“从第 30 秒开始播”的参数，重复调用流式音频会从头播放。因此迟到玩家无法无损加入正在播放的歌曲。</li>
+    <li><strong>推荐策略</strong>：迟到加入 = 观众模式，只显示歌词/节拍，不播音频；下一首开始再完整参与。或者把歌曲切成短段落，按段落重启，但这会牺牲听感。</li>
+    <li><strong>切维度</strong>：客户端音频继续；绑定实体的文字面板通常随实体，未绑定的面板会被自动隐藏；在 <code>AddEntityEvent</code>/维度切换后重建面板，避免“人回来了字没了”。</li>
+    <li><strong>断线/重连</strong>：客户端断开时停止本地音频、销毁面板；服务端清理会话。重连后按当前会话状态决定“观众”还是“等待下一首”。</li>
+  </ul>
+
+  <h4>持久化边界</h4>
+  <ul>
+    <li><strong>服务端 ExtraData</strong>：只存“上次歌曲、点歌权限、冷却时间”等小状态；挂 <code>levelId</code> 是世界级，挂玩家 id 是个人级。批量写用 <code>autoSave=False</code>，最后统一 <code>SaveExtraData()</code>。<span class="tag off">官方</span></li>
+    <li><strong>不要用 ExtraData 存曲谱/歌词</strong>：曲谱是只读内容资产，放 <code>modconfigs</code>；ExtraData 容量与频率上限官方未给数字，存大表会把存档和性能都拖垮。<span class="tag test">容量待实测</span></li>
+    <li><strong>客户端 Config</strong>：音量、校准偏移、显示开关、上次选歌等本机偏好，可用 <code>GetConfigData</code>/<code>SetConfigData</code>；不能当权威数据或资产凭证。<span class="tag off">官方</span></li>
+    <li><strong>会话不落盘</strong>：正在播放的歌曲、开始时间只存在内存；服务器重启后从“空闲”开始，避免恢复出无法对齐的半个会话。</li>
+  </ul>
+
+  <h3>6.4 性能预算</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>项</th><th>建议预算</th><th>依据/说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>同时播放歌曲</td><td>每玩家 1 首；世界内建议 ≤4 首同时</td><td>避免音频叠加与面板爆炸<span class="tag inf">推断</span></td></tr>
+        <tr><td>每人文字面板</td><td>主歌词 1 + 下一行预告 1；逐字实验最多 8</td><td>TextBoard 上限未知，先按保守值<span class="tag test">待实测</span></td></tr>
+        <tr><td>单客户端可见全息</td><td>≤8 个玩家；距离 16 格内</td><td>按距离/视锥裁剪<span class="tag inf">推断</span></td></tr>
+        <tr><td>文本更新</td><td>每 2–4 秒 1 次（换行）；缩放动画 10–20Hz</td><td>避免每帧布局/重绘</td></tr>
+        <tr><td>粒子</td><td>下拍 1 次短寿命发射；同屏 ≤2 个发射器</td><td>粒子不做文字主体</td></tr>
+        <tr><td>服务端 Tick</td><td>统一 5Hz 会话巡检；不逐玩家 20Hz</td><td>降低服务端帧耗<span class="tag inf">推断</span></td></tr>
+        <tr><td>网络</td><td>≤1KB/s/玩家；状态变化才发</td><td>官方无指标，按小包低频设计<span class="tag test">待实测</span></td></tr>
+        <tr><td>图片内存</td><td>歌词贴图预算 ≤30M（总上限 100M）</td><td>官方总图片内存 ≤100M<span class="tag off">官方</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout">
+    <span class="label">联机失败模式</span>
+    <p>最常见的不是“网络慢”，而是<strong>音频起点不一致</strong>、<strong>迟到玩家从头播</strong>、<strong>每人一个实体导致实体数爆炸</strong>、<strong>维度切换后面板不重建</strong>。这四项要在 MVP 前解决。</p>
+  </div>
+</section>
+
+<!-- ============ 7 ============ -->
+<section id="s7" class="anchor">
+  <h2><span class="num">07 / LEGAL</span>版权与审核风险</h2>
+
+  <h3>7.1 一首歌涉及的权利不止一个</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>对象</th><th>权利类型</th><th>在本项目中的使用</th><th>风险</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>歌词文本</td><td>文字作品著作权（复制、改编、信息网络传播）</td><td>打进组件包、显示在游戏内</td><td>高：即使标注作者/来源也不等于授权</td></tr>
+        <tr><td>曲谱/旋律</td><td>音乐作品著作权</td><td>若自录翻唱/改编</td><td>高：改编还需改编权</td></tr>
+        <tr><td>演唱/演奏</td><td>表演者权</td><td>使用现成演唱版本</td><td>高：需要表演者许可</td></tr>
+        <tr><td>录音制品</td><td>录音制作者权</td><td>直接使用原声文件</td><td>极高：平台曲库授权不覆盖 UGC 组件</td></tr>
+        <tr><td>封面/字体/商标</td><td>美术作品、字体许可、商标</td><td>歌曲封面、像素字体</td><td>中：字体商用许可常被忽略</td></tr>
+        <tr><td>识别服务</td><td>第三方 API 合同、隐私/个人信息</td><td>上传音频做识别</td><td>极高且不可行：无采集、无网络、无授权</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>7.2 审核侧的现实约束</h3>
+  <p>网易开发者规则明确要求：搬运/引用他人作品需如实上传授权依据；不得侵犯版权与 IP；不得出现外链、二维码、第三方平台宣传。<span class="tag off">官方</span> 审核关注的是“你有没有权利”，而不是“你有没有标注来源”。<code>CheckWordsValid</code> 只能做敏感词校验，不能替代版权审查。<span class="tag off">官方</span></p>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>内容策略</th><th class="center">版权可控度</th><th>说明</th><th class="center">建议</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>原创词曲 + 自录/委托制作音频</td><td class="center">高</td><td>保留创作合同、工程文件、授权链</td><td class="center"><span class="rate a">首选</span></td></tr>
+        <tr><td>公版诗词/民歌 + 自己重新作曲录音</td><td class="center">中–高</td><td>文本公版，但新录音/编曲仍有权利；注意版本与署名</td><td class="center"><span class="rate b">可用</span></td></tr>
+        <tr><td>已授权曲库（与版权方/厂牌签约）</td><td class="center">中</td><td>授权范围要覆盖“游戏内 UGC 组件、全球/中国、分成模式”</td><td class="center"><span class="rate b">可行但成本高</span></td></tr>
+        <tr><td>直接使用流行歌曲原声/歌词</td><td class="center">低</td><td>下架、索赔、封禁风险</td><td class="center"><span class="rate d">禁止</span></td></tr>
+        <tr><td>第三方听歌识曲 API</td><td class="center">极低</td><td>无音频采集、无网络、隐私合规问题</td><td class="center"><span class="rate d">不做</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>7.3 合规落地清单</h3>
+  <ul>
+    <li>建立<strong>内容台账</strong>：每首歌记录词/曲/演唱/录音/字体/封面的来源、授权文件、到期时间、可用地区。</li>
+    <li>音频、歌词、封面<strong>分别授权</strong>，不要假设“买了音乐就买了歌词”。</li>
+    <li>歌词进包前做敏感词与内容审核；避免真实艺人姓名、品牌、政治/低俗内容。</li>
+    <li>不在组件内放二维码、外链、第三方平台引导、识别服务宣传。</li>
+    <li>准备<strong>下架预案</strong>：按 songId 远程禁用（配置开关）、替换音频、清空歌词，不发版也能止损。</li>
+    <li>如果做付费，确认平台分成规则与音乐版权结算方式；不要用“识别”作为付费卖点。</li>
+  </ul>
+
+  <div class="callout bad">
+    <span class="label">商业结论</span>
+    <p>版权是本项目最大的商业风险，高于技术风险。技术上能做出“任意歌词”，法律上只能做“有授权的歌词”。建议 MVP 只使用团队原创曲目，把“曲库”做成可替换的内容包，而不是把版权风险写死在代码里。</p>
+  </div>
+</section>
+
+<!-- ============ 8 ============ -->
+<section id="s8" class="anchor">
+  <h2><span class="num">08 / ARCHITECTURE</span>三套架构方案与推荐</h2>
+
+  <h3>8.1 方案 A：曲库 + 文字面板（推荐 MVP）</h3>
+  <p>服务端维护曲库与会话，客户端播放音频并用本地时钟驱动文字面板。像素风用深色背景、亮色文字、点阵粒子做近似。</p>
+  <div class="diagram">
+    <div class="lane">
+      <div class="lane-label">服务端</div>
+      <div class="node"><b>SongRegistry</b><span>读取 modconfigs 曲库/曲谱，校验版本</span></div>
+      <div class="node"><b>SessionService</b><span>点歌权限、冷却、当前会话、广播</span></div>
+      <div class="node"><b>Persistence</b><span>ExtraData：偏好/上次歌曲（可选）</span></div>
+    </div>
+    <div class="lane">
+      <div class="lane-label">客户端</div>
+      <div class="node accent"><b>AudioController</b><span>全局音乐播放/停止/音量/静音原版</span></div>
+      <div class="node accent"><b>TimelineEngine</b><span>单调时钟、歌词行、节拍相位、校准</span></div>
+      <div class="node accent"><b>BoardRenderer</b><span>TextBoard 池、绑定实体、深度测试、淡出</span></div>
+      <div class="node accent"><b>HUD / Settings</b><span>点歌、歌单、校准、显示开关</span></div>
+    </div>
+  </div>
+  <p><strong>优点</strong>：接口成熟、中文无忧、动态换行、工作量最低、可最快验证。<strong>缺点</strong>：字体不是像素风；逐字跳动受限；文字面板的容量/版本待实测。<strong>适用</strong>：首发版本、单机/局域网、以“能唱、能看、能同步”为目标。</p>
+
+  <h3>8.2 方案 B：曲库 + 烘焙像素序列帧（视觉达标版）</h3>
+  <p>在 A 的时间轴之上，把“文字”换成离线烘焙的整行像素图，用序列帧平面渲染；TextBoard 作为缺图/长文本的降级。</p>
+  <ul>
+    <li><strong>优点</strong>：真正的像素字体；中文整行烘焙；可用点滤波保持锐利；表现力强。</li>
+    <li><strong>缺点</strong>：文本静态，改词要重新出图；每首歌一套贴图，内容管线与包体变大；贴图内存要纳入 100M 预算。</li>
+    <li><strong>适用</strong>：把“像素风”作为核心卖点的版本，或作为付费皮肤/主题包。</li>
+  </ul>
+
+  <h3>8.3 方案 C：舞台化实体/粒子演出（高风险实验）</h3>
+  <p>用客户端实体、骨骼模型、逐字平面、粒子做完整舞台：逐字弹跳、3D 旋转、环绕光效、观众视角。技术上是 A/B 的超集，但实体数、draw call、同步复杂度都会上一个量级。</p>
+  <ul>
+    <li><strong>优点</strong>：最强的视觉与传播效果，适合做宣传片/活动。</li>
+    <li><strong>缺点</strong>：性能风险高；联机时每人一套实体，容易爆；调试成本高（无断点，只能 Log）。</li>
+    <li><strong>适用</strong>：单机演出、活动场景、非首发。</li>
+  </ul>
+
+  <h3>8.4 方案对比与推荐</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>维度</th><th>方案 A</th><th>方案 B</th><th>方案 C</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>核心体验</td><td>可读、同步、可点歌</td><td>像素风、演出感强</td><td>舞台级、逐字动画</td></tr>
+        <tr><td>技术风险</td><td>低–中</td><td>中</td><td>高</td></tr>
+        <tr><td>内容成本</td><td>低（文本 + 时间轴）</td><td>中–高（每行出图）</td><td>高（模型/特效/动画）</td></tr>
+        <tr><td>性能风险</td><td>低</td><td>中（贴图/平面数）</td><td>高（实体/粒子）</td></tr>
+        <tr><td>像素风达成</td><td>近似</td><td>达成</td><td>达成</td></tr>
+        <tr><td>联机扩展</td><td>好</td><td>中</td><td>差</td></tr>
+        <tr><td>建议</td><td><span class="rate a">首发</span></td><td><span class="rate b">第二阶段</span></td><td><span class="rate c">试验/活动</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout good">
+    <span class="label">推荐路线</span>
+    <p><strong>A 先上线</strong>，用一首原创曲验证“点歌—播放—歌词—节拍—联机”全链路；<strong>B 作为像素皮肤</strong>，在同一时间轴上按歌曲切换渲染器；<strong>C 只做单机演示</strong>，不进入首发。这样产品能最快拿到可玩的版本，同时保留视觉升级空间。</p>
+  </div>
+
+  <h3>8.5 目录结构（建议）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>路径</th><th>职责</th></tr></thead>
+      <tbody>
+        <tr><td><code>behavior_packs/mcLyricsBehavior/entities/</code></td><td>必备目录；打包时补 <code>__init__.py</code>；如做锚点实体放这里</td></tr>
+        <tr><td><code>behavior_packs/mcLyricsBehavior/netease_items_beh/</code></td><td>点歌器/全息麦克风等交互物品</td></tr>
+        <tr><td><code>behavior_packs/mcLyricsBehavior/mcLyricsScripts/modMain.py</code></td><td>Mod 入口，注册服务端/客户端 System</td></tr>
+        <tr><td><code>.../mcLyricsScripts/shared/</code></td><td>协议常量、曲谱数据结构、时间轴纯函数；不 import 端专属 API</td></tr>
+        <tr><td><code>.../mcLyricsScripts/server/</code></td><td>曲库注册、会话、权限、同步广播、存档</td></tr>
+        <tr><td><code>.../mcLyricsScripts/client/</code></td><td>音频、时间轴、面板渲染、UI、校准</td></tr>
+        <tr><td><code>behavior_packs/mcLyricsBehavior/modconfigs/</code></td><td>曲库索引与曲谱 JSON；只读配置，走 <code>GetModConfigJson</code> 读取</td></tr>
+        <tr><td><code>resource_packs/mcLyricsResource/sounds/</code></td><td>音频与 <code>sound_definitions.json</code>；大文件开 <code>stream</code></td></tr>
+        <tr><td><code>resource_packs/mcLyricsResource/textures/lyrics/</code></td><td>方案 B 的整行像素图/图集</td></tr>
+        <tr><td><code>resource_packs/mcLyricsResource/ui/</code></td><td>点歌台、歌单、校准面板</td></tr>
+        <tr><td><code>resource_packs/mcLyricsResource/texts/zh_CN.lang</code></td><td>歌曲名、提示文案</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p><small>命名遵守团队约定：命名空间 <code>mclyrics_*</code>，System 名全局唯一，manifest 的 UUID 唯一且版本每次发版递增；路径 ≤150 字符、不含中文。</small></p>
+
+  <h4>实现约定（交给全栈开发）</h4>
+  <ul>
+    <li>每个 <code>.py</code> 首行加 <code># -*- coding: utf-8 -*-</code>；Python 2 语法，不用 f-string。</li>
+    <li>服务端与客户端代码禁止互相 import；共享目录只放常量、数据结构和纯函数，不 import <code>mod.server.*</code>/<code>mod.client.*</code>。</li>
+    <li>所有事件监听集中在 <code>ListenEvent()</code>；自定义事件统一 <code>mclyrics_&lt;domain&gt;_&lt;action&gt;</code>，服务端/客户端各维护一份常量表。</li>
+    <li>只保留一个会话巡检 Tick（建议 5Hz）；高频回调必须带冷却/幂等，禁止在每 tick 事件里发包或写存档。</li>
+    <li>日志加固定前缀（如 <code>[LYRICS]</code>），便于在 Studio 日志窗口过滤；关键路径记录 songId、sessionId、面板数、耗时。</li>
+    <li>客户端只发“意图”（点歌/停止），服务端校验后再广播结果；客户端不直接相信本地状态。</li>
+  </ul>
+
+  <h3>8.6 数据与接口契约</h3>
+  <p>曲谱是内容资产，不是代码。建议每首歌一份 JSON，字段如下：</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code></td><td>string</td><td>稳定 songId，不含空格/中文</td></tr>
+        <tr><td><code>title</code> / <code>artist</code></td><td>string</td><td>展示名；需与授权台账一致</td></tr>
+        <tr><td><code>durationMs</code></td><td>int</td><td>音频总时长，用于结束与清理</td></tr>
+        <tr><td><code>audio</code></td><td>object</td><td>sound_definitions 名称、音量、loop、stream</td></tr>
+        <tr><td><code>bpm</code> / <code>beatOffsetMs</code></td><td>int</td><td>节拍网格；变速歌用 <code>beatSegments</code></td></tr>
+        <tr><td><code>lines[]</code></td><td>array</td><td><code>startMs</code>、<code>endMs</code>、<code>text</code>；可选逐词时间</td></tr>
+        <tr><td><code>style</code></td><td>object</td><td>颜色、缩放曲线、粒子开关、渲染器（TextBoard/序列帧）</td></tr>
+        <tr><td><code>license</code></td><td>object</td><td>类型、来源、授权编号/证据路径、到期时间；发布前校验</td></tr>
+        <tr><td><code>chartRev</code></td><td>int</td><td>曲谱版本；与服务端会话一起下发，防止新旧不一致</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>8.7 性能与稳定性硬约束</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>约束</th><th>值</th><th>来源</th></tr></thead>
+      <tbody>
+        <tr><td>图片资源总内存</td><td>≤100M</td><td><span class="tag off">官方</span> 制作规范</td></tr>
+        <tr><td>贴图色彩</td><td>统一 RGB，不支持灰度</td><td><span class="tag off">官方</span></td></tr>
+        <tr><td>实体缩放/包围盒</td><td><code>scale³ × 包围盒体积 ≤32768</code></td><td><span class="tag off">官方</span></td></tr>
+        <tr><td>资源路径</td><td>≤150 字符，无中文</td><td><span class="tag off">官方</span></td></tr>
+        <tr><td>服务端 Tick</td><td>会话巡检 5Hz，不逐玩家 20Hz</td><td><span class="tag inf">推断</span></td></tr>
+        <tr><td>文字面板</td><td>每人 2 个起测，逐字不超过 8 个</td><td><span class="tag test">待实测</span></td></tr>
+        <tr><td>同屏可见全息</td><td>≤8 人，16 格内，距离分级</td><td><span class="tag inf">推断</span></td></tr>
+        <tr><td>网络</td><td>≤1KB/s/玩家，状态变化才发</td><td><span class="tag inf">推断</span> / <span class="tag test">待实测</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ 9 ============ -->
+<section id="s9" class="anchor">
+  <h2><span class="num">09 / MVP</span>MVP 范围与验证步骤</h2>
+
+  <h3>9.1 MVP 做什么</h3>
+  <div class="grid-2">
+    <div class="card">
+      <h4>包含</h4>
+      <ul>
+        <li>1 首团队原创曲（60–90 秒），8–12 行中文歌词</li>
+        <li>点歌 UI：选歌、开始、停止；3–2–1 倒计时</li>
+        <li>TextBoard 全息：绑定角色、面向相机、深度测试、整行缩放脉冲</li>
+        <li>本地时钟 + 作者节拍图；延迟校准滑块</li>
+        <li>单机 + 局域网 2–4 人；服务端会话与状态广播</li>
+        <li>显示开关、音量、距离淡出、维度切换重建</li>
+        <li>原创/授权台账与敏感词自检</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>不包含</h4>
+      <ul>
+        <li>任何音频识别、麦克风、系统媒体读取</li>
+        <li>外部音乐自动对齐（只保留手动跟拍实验开关）</li>
+        <li>逐字跳动、像素字体、烘焙贴图（方案 B）</li>
+        <li>自定义实体/骨骼舞台、粒子文字主体（方案 C）</li>
+        <li>玩家上传音频/歌词、在线曲库、跨服同步</li>
+        <li>付费、排行榜、歌词编辑器的完整版本</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>9.2 验收指标</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>指标</th><th>目标</th><th>测量方式</th></tr></thead>
+      <tbody>
+        <tr><td>文字面板可用性</td><td>目标 ModAPI/客户端版本下创建成功；中英文正常显示</td><td>PC + 安卓真机，日志 + 截图</td></tr>
+        <tr><td>同屏面板数</td><td>8 个面板在低端安卓上 ≥30fps</td><td>逐步加到 1/2/4/8/16，记录帧率</td></tr>
+        <tr><td>音画同步</td><td>校准后 ≤80ms；90 秒漂移 &lt;100ms</td><td>click 轨 + 外部录音/慢动作视频比对</td></tr>
+        <tr><td>联机对齐</td><td>2–4 人开局误差 ≤150ms</td><td>同一 click 轨，各端录屏对时间</td></tr>
+        <tr><td>服务端开销</td><td>会话巡检不造成可感知卡顿</td><td><code>GetServerTickTime</code> 前后对比</td></tr>
+        <tr><td>包体/内存</td><td>图片内存 ≤30M；总图片 ≤100M</td><td>资源清单估算 + 真机内存观察</td></tr>
+        <tr><td>合规</td><td>每首歌有授权台账；无外链/二维码/敏感词</td><td>发布前检查清单</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>9.3 验证步骤（按顺序，任一步失败就调整方案）</h3>
+  <ol class="steps">
+    <li><strong>V0 接口存在性</strong>：在目标 ModAPI 版本创建 1 个 TextBoard，绑定本地玩家，验证中文、缩放、深度测试、维度切换。若接口不存在或手机端不生效，直接评估方案 B/UI 降级。</li>
+    <li><strong>V1 渲染压测</strong>：同一场景创建 1/2/4/8/16 个面板，记录 PC 与低端安卓帧率、文字清晰度、透明排序、贴墙裁切。确定“每人几个面板”的硬上限。</li>
+    <li><strong>V2 音频基线</strong>：播放 90 秒原创曲，测量从调用到出声的延迟、流式与非流式的差异、蓝牙与有线的差异；记录 90 秒内的时钟漂移。</li>
+    <li><strong>V3 节拍对齐</strong>：用 96/120 BPM click 轨，做 10 次“开始—对齐”试验；对比“无校准/校准后/分段重锚”三种策略的误差。</li>
+    <li><strong>V4 联机</strong>：2–4 人局域网，验证点歌权限、同时开始、迟到加入、切维度、断线重连；统计消息条数与服务端帧耗。</li>
+    <li><strong>V5 合规与发布</strong>：确认音频/歌词/字体/封面授权；跑敏感词；检查包体、路径、manifest 版本与 UUID；准备下架开关。</li>
+  </ol>
+
+  <h3>9.4 Go / No-Go 门槛</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>条件</th><th>继续（Go）</th><th>降级/停止（No-Go）</th></tr></thead>
+      <tbody>
+        <tr><td>TextBoard</td><td>目标版本可用，8 个面板 ≥30fps</td><td>不可用或 &lt;4 个面板就掉帧 → 改用 UI/HUD 或方案 B</td></tr>
+        <tr><td>字体观感</td><td>引擎字体可接受，或团队接受“近似像素”</td><td>像素风是硬需求且不接受烘焙成本 → 暂停</td></tr>
+        <tr><td>同步</td><td>校准后 ≤80ms，90 秒漂移 &lt;100ms</td><td>漂移 &gt;150ms 且分段重锚无效 → 缩短单曲/改节奏玩法</td></tr>
+        <tr><td>联机</td><td>4 人内开局误差 ≤150ms，服务端无感</td><td>迟到加入/切维度频繁丢面板且无法修复 → 首发只做单机</td></tr>
+        <tr><td>版权</td><td>所有曲目有可核验授权</td><td>无法清权 → 只做原创曲，或不做商业发布</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>9.5 建议推进阶段</h3>
+  <div class="pill-row">
+    <span class="pill">P0 技术 Spike：TextBoard + 音频延迟 + 面板上限</span>
+    <span class="pill">P1 单机 MVP：1 首原创曲 + 时间轴 + 校准</span>
+    <span class="pill">P2 联机：会话同步 + 迟到/维度/断线</span>
+    <span class="pill">P3 视觉升级：方案 B 烘焙像素皮肤</span>
+    <span class="pill">P4 内容与合规：曲库扩展 + 授权台账</span>
+  </div>
+  <p><small>这里只定义阶段顺序，不估算工期；每个阶段以 9.4 的门槛作为进入下一阶段的条件。</small></p>
+</section>
+
+<!-- ============ 10 ============ -->
+<section id="s10" class="anchor">
+  <h2><span class="num">10 / OPEN</span>待实测清单与参考资料</h2>
+
+  <h3>10.1 必须在 MC Studio 真机验证的问题</h3>
+  <ol>
+    <li><strong>TextBoard 的引入版本</strong>：目标 ModAPI/客户端是否支持？手机端是否与 PC 一致？3.2 更新日志未单列，需以实际接口存在性为准。</li>
+    <li><strong>容量上限</strong>：单条文本最大字符数、同屏面板数、每帧 <code>SetText</code>/<code>SetBoardScale</code> 的安全频率。</li>
+    <li><strong>字体表现</strong>：默认字体在 8/16/32 格距离的清晰度；是否有抗锯齿；样式代码支持范围。</li>
+    <li><strong>遮挡与排序</strong>：贴墙、半透明背景、多个面板重叠时的表现；深度测试开关的视觉差异。</li>
+    <li><strong>音频延迟</strong>：<code>PlayGlobalCustomMusic</code> 从调用到出声的延迟；<code>stream</code> 开关差异；蓝牙/有线差异；90 秒漂移。</li>
+    <li><strong>联机</strong>：局域网与联机大厅的延迟/抖动；迟到加入；维度切换；重连；4–8 人时的消息与服务端帧耗。</li>
+    <li><strong>性能</strong>：低端安卓 30fps 下的面板数、贴图内存、粒子预算；<code>GetServerTickTime</code> 基线。</li>
+    <li><strong>审核</strong>：原创/授权材料的具体格式；歌词内容审核尺度；是否允许“点歌台”类交互。</li>
+  </ol>
+
+  <h3>10.2 关键结论回顾</h3>
+  <ul>
+    <li><strong>识别不可行</strong>：ModSDK 没有音频输入，只有音频输出；不要在产品中承诺听歌识曲。</li>
+    <li><strong>文字面板是核心</strong>：世界坐标、绑定实体、朝向相机、深度测试，正好满足全息投影；但它不是像素字体。</li>
+    <li><strong>像素风是内容问题</strong>：要么接受近似风格，要么走预烘焙整行贴图 + 序列帧，成本在内容管线而非代码。</li>
+    <li><strong>节拍靠标注与校准</strong>：没有实时检测；本地时钟 + lead-in + 用户校准是唯一稳定方案。</li>
+    <li><strong>联机只同步会话</strong>：不同步每一拍；迟到玩家无法无缝加入音频，需设计为观众模式。</li>
+    <li><strong>版权决定商业上限</strong>：技术能做的远多于法律能授权的；MVP 用原创曲，把曲库做成可替换内容包。</li>
+  </ul>
+
+  <h3>10.3 参考资料</h3>
+  <ul>
+    <li><a href="https://mc.163.com/m/dev/mcmanual/mc-dev/mcdocs/1-ModAPI/%E6%8E%A5%E5%8F%A3/%E7%89%B9%E6%95%88/%E6%96%87%E5%AD%97%E9%9D%A2%E6%9D%BF.html" target="_blank" rel="noopener">网易开发者文档 · 文字面板（CreateTextBoardInWorld 等）</a></li>
+    <li><a href="https://mc.163.com/dev/mcmanual/mc-dev/mcdocs/1-ModAPI/%E6%8E%A5%E5%8F%A3/%E9%9F%B3%E6%95%88.html" target="_blank" rel="noopener">网易开发者文档 · 音效（PlayCustomMusic / PlayGlobalCustomMusic / DisableOriginMusic）</a></li>
+    <li><a href="https://mc.163.com/dev/mcmanual/mc-dev/mcguide/20-%E7%8E%A9%E6%B3%95%E5%BC%80%E5%8F%91/15-%E8%87%AA%E5%AE%9A%E4%B9%89%E6%B8%B8%E6%88%8F%E5%86%85%E5%AE%B9/8-%E8%87%AA%E5%AE%9A%E4%B9%89%E9%9F%B3%E4%B9%90.html" target="_blank" rel="noopener">网易开发者文档 · 自定义音乐</a></li>
+    <li><a href="https://mc.163.com/m/dev/mcmanual/mc-dev/mcdocs/1-ModAPI/%E6%8E%A5%E5%8F%A3/Api%E7%B4%A2%E5%BC%95%E8%A1%A8.html?catalog=1" target="_blank" rel="noopener">网易开发者文档 · ModAPI 索引表</a></li>
+    <li><a href="https://mc.163.com/dev/mcmanual/mc-dev/mcdocs/1-ModAPI/%E6%9B%B4%E6%96%B0%E4%BF%A1%E6%81%AF/3.2.html" target="_blank" rel="noopener">网易开发者文档 · ModSDK 3.2 更新信息</a></li>
+    <li><a href="https://mc.163.com/dev/mcmanual/mc-dev/mcguide/32-%E5%BC%80%E5%8F%91%E8%80%85%E8%B4%A6%E5%8F%B7%E4%B8%8E%E5%9B%A2%E9%98%9F/%E8%AF%BE%E7%A8%8B13-%E6%9F%A5%E7%9C%8B%E5%BC%80%E5%8F%91%E8%80%85%E6%96%87%E6%98%8E%E5%AE%88%E5%88%99.html" target="_blank" rel="noopener">网易开发者文明守则（侵权与抄袭）</a></li>
+    <li><a href="https://mc.163.com/dev/mcmanual/mc-dev/mcguide/35-%E4%B8%8A%E6%9E%B6%E4%B8%8E%E5%85%A5%E9%A9%BB/%E8%AF%BE%E7%A8%8B05-%E6%AD%A3%E7%A1%AE%E4%B8%8A%E4%BC%A0%E4%BD%9C%E5%93%81%E7%9A%84%E6%96%B9%E5%BC%8F%E5%8F%8A%E9%80%94%E5%BE%84.html" target="_blank" rel="noopener">正确上传组件资源作品的方式及途径（授权依据）</a></li>
+    <li>团队内部知识库：《网易版 ModSDK 核心速查》《NetEase-ModSDK-Knowledge》（2026-12-17）</li>
+    <li>仓库现状：<code>mc2</code> 目前仅有 README，尚无 manifest、行为包/资源包与 <code>modMain.py</code>；本报告的目录结构为待落地建议。</li>
+  </ul>
+</section>
+
+</main>
+
+<footer>
+  <p>本报告为架构评审稿，不含正式代码。标注【官方】的内容来自网易开发者文档；标注【推断】【待实测】的内容需在 MC Studio + 真机环境验证后再作为排期与验收依据。</p>
+  <p>mc团队 · 陈启明 · 2026-12-18</p>
+</footer>
+
+</div>
+</body>
+</html>
