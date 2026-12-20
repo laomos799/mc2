@@ -1,0 +1,25 @@
+# Gradle / 构建产物
+.gradle/
+build/
+run/
+run-data/
+out/
+mcmodsrepo/
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.classpath
+.project
+.settings/
+bin/
+.classpath
+
+# 其他
+*.log
+*.hprof
+.DS_Store

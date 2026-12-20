@@ -1,0 +1,37 @@
+{
+  "item.shanhai.greatsword": "Bronze Peakbreaker Greatsword",
+  "entity.shanhai.training_dummy": "Training Dummy",
+
+  "key.categories.shanhai": "Shanhai Hunt - Combat",
+  "key.shanhai.toggle_mode": "Toggle Combat Mode (Tab)",
+  "key.shanhai.block": "Guard",
+  "key.shanhai.dodge": "Dodge",
+  "key.shanhai.lock": "Lock On",
+  "key.shanhai.sprint_sheathe": "Sprint / Tap to Sheathe",
+
+  "message.shanhai.combat.drawn": "Weapon drawn: combat stance",
+  "message.shanhai.combat.stowed": "Weapon stowed: exploration mode",
+  "message.shanhai.combat.need_weapon": "Hold a combat weapon to enter combat stance",
+  "message.shanhai.combat.guard_break": "Guard broken! Stamina depleted",
+
+  "hud.shanhai.combo": "Combo %s/3 - Hits %s",
+  "hud.shanhai.charge.none": "Charge",
+  "hud.shanhai.charge.level": "Charge stage %s",
+  "hud.shanhai.locked": "Locked",
+  "hud.shanhai.stamina": "Stamina %s",
+  "hud.shanhai.invulnerable": "I-frames",
+
+  "hud.shanhai.action.none": "Idle",
+  "hud.shanhai.action.draw": "Draw",
+  "hud.shanhai.action.stow": "Sheathe",
+  "hud.shanhai.action.light_1": "Light 1",
+  "hud.shanhai.action.light_2": "Light 2",
+  "hud.shanhai.action.light_3": "Light 3",
+  "hud.shanhai.action.heavy": "Heavy",
+  "hud.shanhai.action.charged_slash": "Charged Slash",
+  "hud.shanhai.action.up_slash": "Upward Slash",
+  "hud.shanhai.action.iron_body": "Shoulder Bash",
+  "hud.shanhai.action.charge": "Charging",
+  "hud.shanhai.action.dodge": "Dodge",
+  "hud.shanhai.action.block": "Guard"
+}
