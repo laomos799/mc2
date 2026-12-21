@@ -3,6 +3,10 @@
   "minVersion": "0.8",
   "package": "com.shanhai.hunt.mixin",
   "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "InventoryMenuMixin",
+    "InventoryMenuSrgMixin"
+  ],
   "client": [
     "HumanoidModelMixin",
     "HumanoidModelSrgMixin"

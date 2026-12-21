@@ -11,15 +11,21 @@
 
   "message.shanhai.combat.drawn": "Weapon drawn: combat stance",
   "message.shanhai.combat.stowed": "Weapon stowed: exploration mode",
-  "message.shanhai.combat.need_weapon": "Hold a combat weapon to enter combat stance",
+  "message.shanhai.combat.need_weapon": "Put a combat weapon into the weapon slot first (right of the armor slots)",
   "message.shanhai.combat.guard_break": "Guard broken! Stamina depleted",
 
-  "hud.shanhai.combo": "Combo %s/3 - Hits %s",
+  "hud.shanhai.combo": "Combo %s - Hits %s",
+  "hud.shanhai.combo.chain": "Chain %s",
+  "hud.shanhai.route": "Chain: %s",
+  "hud.shanhai.next": "Next: %s",
+  "hud.shanhai.buffered": "Buffered: %s",
   "hud.shanhai.charge.none": "Charge",
   "hud.shanhai.charge.level": "Charge stage %s",
+  "hud.shanhai.charge.rooted": "Rooted - right click to shoulder bash",
   "hud.shanhai.locked": "Locked",
   "hud.shanhai.stamina": "Stamina %s",
   "hud.shanhai.invulnerable": "I-frames",
+  "hud.shanhai.hyper_armor": "Hyper armor",
 
   "hud.shanhai.action.none": "Idle",
   "hud.shanhai.action.draw": "Draw",

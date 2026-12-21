@@ -11,15 +11,21 @@
 
   "message.shanhai.combat.drawn": "拔刀：进入战斗态",
   "message.shanhai.combat.stowed": "收刀：回到非战斗态",
-  "message.shanhai.combat.need_weapon": "需要手持战斗武器才能进入战斗态",
+  "message.shanhai.combat.need_weapon": "需要先把战斗武器放进武器槽（背包护甲区右侧）才能 Tab 拔刀",
   "message.shanhai.combat.guard_break": "破防！耐力被打空",
 
   "hud.shanhai.combo": "连招 %s 段 · 命中 %s",
+  "hud.shanhai.combo.chain": "连段 %s",
+  "hud.shanhai.route": "连段：%s",
+  "hud.shanhai.next": "可接：%s",
+  "hud.shanhai.buffered": "缓冲：%s",
   "hud.shanhai.charge.none": "蓄力",
   "hud.shanhai.charge.level": "蓄力 %s 阶",
+  "hud.shanhai.charge.rooted": "定身中 · 右键肩撞可调整",
   "hud.shanhai.locked": "已锁定",
   "hud.shanhai.stamina": "耐力 %s",
   "hud.shanhai.invulnerable": "无敌帧",
+  "hud.shanhai.hyper_armor": "霸体",
 
   "hud.shanhai.action.none": "待机",
   "hud.shanhai.action.draw": "拔刀",
@@ -30,7 +36,7 @@
   "hud.shanhai.action.heavy": "重击",
   "hud.shanhai.action.charged_slash": "蓄力斩",
   "hud.shanhai.action.up_slash": "斩上",
-  "hud.shanhai.action.iron_body": "铁山靠",
+  "hud.shanhai.action.iron_body": "肩撞",
   "hud.shanhai.action.charge": "蓄力中",
   "hud.shanhai.action.dodge": "闪避",
   "hud.shanhai.action.block": "防御"

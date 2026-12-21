@@ -14,6 +14,8 @@ import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -34,6 +36,13 @@ import java.util.Set;
  *     <li>每个输入带单调递增 seq，服务端同步包回执 seq</li>
  *     <li>还有未回执输入时，只采纳服务端的耐力/连击数值，不覆盖动作</li>
  *     <li>全部回执后，完整采纳服务端动作（否决时客户端自然回到服务端状态）</li>
+ * </ul>
+ *
+ * <p>第二版重点修的「朝向」问题：
+ * <ul>
+ *     <li>闪避位移方向 {@code moveYaw} 与身体朝向 {@code facingYaw} 分开：横向闪避时身体不转</li>
+ *     <li>蓄力时身体朝向锁死在 {@code chargeYaw}，相机仍可自由转动（只改 {@code yBodyRot}，不改 {@code yRot}）</li>
+ *     <li>肩撞沿输入方向突进，并把朝向改成该方向</li>
  * </ul>
  */
 public final class ClientCombatState {
@@ -62,10 +71,12 @@ public final class ClientCombatState {
     // 视图模型
     // ------------------------------------------------------------------
 
-    public record RemoteState(CombatMode mode, ActionType action, int actionStart, int chargeStart, int chargeLevel) {
+    public record RemoteState(CombatMode mode, ActionType action, int actionStart, int chargeStart,
+                              int chargeLevel, float facingYaw, float moveYaw) {
     }
 
-    public record PoseState(CombatMode mode, ActionType action, int actionStart, int chargeLevel) {
+    public record PoseState(CombatMode mode, ActionType action, int actionStart, int chargeLevel,
+                            float facingYaw) {
     }
 
     @Nullable
@@ -79,13 +90,16 @@ public final class ClientCombatState {
         }
         int now = (int) mc.level.getGameTime();
         if (mc.player != null && player.getUUID().equals(mc.player.getUUID())) {
-            return new PoseState(MACHINE.mode, MACHINE.action, MACHINE.actionStart, MACHINE.computeChargeLevel(now));
+            float facing = MACHINE.action == ActionType.CHARGE ? MACHINE.chargeYaw : MACHINE.facingYaw;
+            return new PoseState(MACHINE.mode, MACHINE.action, MACHINE.actionStart,
+                    MACHINE.computeChargeLevel(now), facing);
         }
         RemoteState remote = REMOTE.get(player.getId());
         if (remote == null) {
             return null;
         }
-        return new PoseState(remote.mode(), remote.action(), remote.actionStart(), remote.chargeLevel());
+        return new PoseState(remote.mode(), remote.action(), remote.actionStart(), remote.chargeLevel(),
+                remote.facingYaw());
     }
 
     public static int lockedSlot() {
@@ -130,17 +144,44 @@ public final class ClientCombatState {
         }
         int now = (int) mc.level.getGameTime();
 
-        ICombatWeapon weapon = WeaponRegistry.get(player.getMainHandItem());
-        MACHINE.weapon = weapon != null ? weapon : WeaponRegistry.fallback();
+        MACHINE.weapon = resolveWeapon(player);
         MACHINE.update(now);
+        if (MACHINE.action != ActionType.CHARGE) {
+            MACHINE.facingYaw = computeFacingYaw(player);
+        }
 
         handleKeys(player, now);
+        handleChargeRoot(player);
         handleModeChange();
-        handleChargeSlow(player);
         handleLockCamera(player);
+        handleBodyFacing(player);
+        // 位移放在按键处理之后：同 tick 起手的闪避/肩撞也能立刻吃到位移
+        handleDash(player, now);
         if (MACHINE.mode.isCombat()) {
             ClientInputHandler.forceSelectedSlot(player);
         }
+        CombatFeel.tick(player, now);
+    }
+
+    /** 主手武器；刚拔刀还没同步时用武器槽里的兜底，避免动作表变空 */
+    private static ICombatWeapon resolveWeapon(LocalPlayer player) {
+        ICombatWeapon weapon = WeaponRegistry.get(player.getMainHandItem());
+        if (weapon == null) {
+            weapon = WeaponRegistry.get(ClientWeaponSlot.weaponOf(player));
+        }
+        return weapon != null ? weapon : WeaponRegistry.fallback();
+    }
+
+    /** 无锁定看相机前方，有锁定看目标 */
+    public static float computeFacingYaw(LocalPlayer player) {
+        if (MACHINE.lockTarget >= 0 && player.level() != null) {
+            Entity target = player.level().getEntity(MACHINE.lockTarget);
+            if (target instanceof LivingEntity living && living.isAlive()) {
+                Vec3 delta = living.position().subtract(player.position());
+                return (float) (Math.toDegrees(Math.atan2(delta.z, delta.x)) - 90.0D);
+            }
+        }
+        return player.getYRot();
     }
 
     private static void handleKeys(LocalPlayer player, int now) {
@@ -152,9 +193,13 @@ public final class ClientCombatState {
             ClientInputHandler.forceSelectedSlot(player);
         }
 
-        // Tab：战斗/非战斗
+        // Tab：战斗/非战斗（只有武器槽里有武器才能进战斗）
         while (CombatKeybinds.TOGGLE_MODE.consumeClick()) {
-            request(InputAction.TOGGLE_MODE, -1, player, now);
+            if (!MACHINE.mode.isCombat() && !ClientWeaponSlot.hasLocalWeapon()) {
+                player.displayClientMessage(Component.translatable("message.shanhai.combat.need_weapon"), true);
+                continue;
+            }
+            request(InputAction.TOGGLE_MODE, -1, player, now, false, 0.0F);
         }
 
         boolean attack = mc.options.keyAttack.isDown();
@@ -164,15 +209,16 @@ public final class ClientCombatState {
             if (MACHINE.action == ActionType.CHARGE) {
                 // 蓄力中左键按住不放，继续蓄力
             } else if (now - lastUsePress <= 3) {
-                request(InputAction.UP_SLASH, -1, player, now);
+                request(InputAction.UP_SLASH, -1, player, now, false, 0.0F);
             } else if (MACHINE.mode.isCombat()) {
-                request(InputAction.LIGHT, -1, player, now);
+                request(InputAction.LIGHT, -1, player, now, false, 0.0F);
             }
             lastAttackPress = now;
         }
         if (!attack && wasAttackDown) {
             if (MACHINE.action == ActionType.CHARGE) {
-                request(InputAction.CHARGE_RELEASE, -1, player, now);
+                MACHINE.facingYaw = MACHINE.chargeYaw;
+                request(InputAction.CHARGE_RELEASE, -1, player, now, false, 0.0F);
             }
             chargeRequested = false;
         }
@@ -180,11 +226,15 @@ public final class ClientCombatState {
         if (use && !wasUseDown) {
             if (MACHINE.mode.isCombat()) {
                 if (MACHINE.action == ActionType.CHARGE) {
-                    request(InputAction.IRON_BODY, -1, player, now);
+                    // 蓄力中右键 = 肩撞：可以按方向输入改朝向
+                    boolean hasMove = hasDirectionalInput(player);
+                    float moveYaw = hasMove ? computeMoveYaw(player) : MACHINE.chargeYaw;
+                    MACHINE.facingYaw = moveYaw;
+                    request(InputAction.IRON_BODY, -1, player, now, true, moveYaw);
                 } else if (now - lastAttackPress <= 3) {
-                    request(InputAction.UP_SLASH, -1, player, now);
+                    request(InputAction.UP_SLASH, -1, player, now, false, 0.0F);
                 } else {
-                    request(InputAction.HEAVY, -1, player, now);
+                    request(InputAction.HEAVY, -1, player, now, false, 0.0F);
                 }
             }
             lastUsePress = now;
@@ -195,8 +245,8 @@ public final class ClientCombatState {
                 && MACHINE.action != ActionType.CHARGE
                 && now - lastAttackPress >= 6
                 && (MACHINE.isIdle(now) || MACHINE.inCancelWindow(now))) {
-            if (machineCanCharge(now)) {
-                request(InputAction.CHARGE, -1, player, now);
+            if (machineCanCharge()) {
+                request(InputAction.CHARGE, -1, player, now, false, 0.0F);
                 chargeRequested = true;
             }
         }
@@ -208,28 +258,31 @@ public final class ClientCombatState {
             }
             if (obstacleAhead(player)) {
                 jump(player);
-            } else {
-                boolean ok = request(InputAction.DODGE, -1, player, now);
-                if (ok) {
-                    applyDodgeMotion(player);
-                }
+                continue;
             }
+            boolean hasMove = hasDirectionalInput(player);
+            float facing = computeFacingYaw(player);
+            float moveYaw = hasMove ? computeMoveYaw(player) : facing + 180.0F;
+            MACHINE.facingYaw = facing;
+            MACHINE.moveYaw = moveYaw;
+            // 位移在 handleDash 里按 actionStart 统一施放，缓冲输入也能生效
+            request(InputAction.DODGE, -1, player, now, true, moveYaw);
         }
 
         // Ctrl 格挡
         while (CombatKeybinds.BLOCK.consumeClick()) {
             if (MACHINE.mode.isCombat()) {
-                request(InputAction.BLOCK, -1, player, now);
+                request(InputAction.BLOCK, -1, player, now, false, 0.0F);
             }
         }
         if (MACHINE.mode.isCombat() && MACHINE.action == ActionType.BLOCK && !CombatKeybinds.BLOCK.isDown()) {
-            request(InputAction.BLOCK_RELEASE, -1, player, now);
+            request(InputAction.BLOCK_RELEASE, -1, player, now, false, 0.0F);
         }
 
         // Q 锁定
         while (CombatKeybinds.LOCK.consumeClick()) {
             if (MACHINE.mode.isCombat()) {
-                request(InputAction.LOCK_TOGGLE, -1, player, now);
+                request(InputAction.LOCK_TOGGLE, -1, player, now, false, 0.0F);
             }
         }
 
@@ -240,7 +293,7 @@ public final class ClientCombatState {
         }
         if (!aux && shiftPressTick >= 0) {
             if (now - shiftPressTick <= 5 && MACHINE.mode.isCombat()) {
-                request(InputAction.TOGGLE_MODE, -1, player, now);
+                request(InputAction.TOGGLE_MODE, -1, player, now, false, 0.0F);
             }
             shiftPressTick = -1;
         }
@@ -253,7 +306,7 @@ public final class ClientCombatState {
         wasUseDown = use;
     }
 
-    private static boolean machineCanCharge(int now) {
+    private static boolean machineCanCharge() {
         return MACHINE.stamina >= CombatTuning.CHARGE_ENTRY_COST;
     }
 
@@ -264,7 +317,7 @@ public final class ClientCombatState {
         if (player == null || mc.level == null || !MACHINE.mode.isCombat()) {
             return;
         }
-        request(InputAction.LOCK_INDEX, index, player, (int) mc.level.getGameTime());
+        request(InputAction.LOCK_INDEX, index, player, (int) mc.level.getGameTime(), false, 0.0F);
     }
 
     /** 中键 / 滚轮：锁定开关（由 ClientEvents 转发） */
@@ -274,7 +327,7 @@ public final class ClientCombatState {
         if (player == null || mc.level == null || !MACHINE.mode.isCombat()) {
             return;
         }
-        request(InputAction.LOCK_TOGGLE, -1, player, (int) mc.level.getGameTime());
+        request(InputAction.LOCK_TOGGLE, -1, player, (int) mc.level.getGameTime(), false, 0.0F);
     }
 
     /** 滚轮：在附近目标之间轮换锁定 */
@@ -296,20 +349,21 @@ public final class ClientCombatState {
         int current = candidates.indexOf(candidates.stream()
                 .filter(e -> e.getId() == MACHINE.lockTarget).findFirst().orElse(null));
         int next = current < 0 ? 0 : Math.floorMod(current + direction, candidates.size());
-        request(InputAction.LOCK_INDEX, next, player, (int) mc.level.getGameTime());
+        request(InputAction.LOCK_INDEX, next, player, (int) mc.level.getGameTime(), false, 0.0F);
     }
 
     // ------------------------------------------------------------------
     // 输入发送 + 本地预测
     // ------------------------------------------------------------------
 
-    private static boolean request(InputAction action, int targetIndex, LocalPlayer player, int now) {
+    private static boolean request(InputAction action, int targetIndex, LocalPlayer player, int now,
+                                   boolean hasMove, float moveYaw) {
         boolean accepted = applyLocally(action, targetIndex, player, now);
         int seq = ++nextSeq;
         if (accepted) {
             PENDING.add(seq);
         }
-        CombatNetwork.CHANNEL.sendToServer(new C2SCombatInputPacket(action, seq, targetIndex));
+        CombatNetwork.CHANNEL.sendToServer(new C2SCombatInputPacket(action, seq, targetIndex, hasMove, moveYaw));
         return accepted;
     }
 
@@ -320,12 +374,12 @@ public final class ClientCombatState {
                     MACHINE.exitCombat(now);
                     yield true;
                 }
-                ICombatWeapon weapon = WeaponRegistry.get(player.getMainHandItem());
-                if (weapon == null) {
+                if (!ClientWeaponSlot.hasLocalWeapon()) {
                     yield false;
                 }
-                MACHINE.weapon = weapon;
+                MACHINE.weapon = resolveWeapon(player);
                 MACHINE.enterCombat(now);
+                MACHINE.facingYaw = player.getYRot();
                 ClientInputHandler.lockHotbar(player);
                 yield true;
             }
@@ -353,23 +407,103 @@ public final class ClientCombatState {
         };
     }
 
-    private static void applyDodgeMotion(LocalPlayer player) {
+    // ------------------------------------------------------------------
+    // 位移
+    // ------------------------------------------------------------------
+
+    /** 闪避：位移沿 moveYaw，身体朝向不动（横向闪避保持面向） */
+    private static void applyDodgeMotion(LocalPlayer player, float moveYaw, boolean hasMove) {
+        double power = hasMove ? CombatTuning.DODGE_POWER : CombatTuning.DODGE_BACK_POWER;
+        Vec3 dir = directionFromYaw(moveYaw);
+        player.setDeltaMovement(dir.x * power, player.getDeltaMovement().y, dir.z * power);
+        player.hurtMarked = true;
+    }
+
+    /**
+     * 闪避 / 肩撞的位移，统一按 {@code actionStart} 施放：
+     * 直接按下的输入和缓冲后自动执行的输入走同一条路径，位置表现一致。
+     */
+    private static void handleDash(LocalPlayer player, int now) {
+        if (MACHINE.action == ActionType.DODGE) {
+            int t = now - MACHINE.actionStart;
+            if (t < 0 || t > 1) {
+                return;
+            }
+            float diff = Math.abs(Mth.wrapDegrees(MACHINE.moveYaw - MACHINE.facingYaw));
+            applyDodgeMotion(player, MACHINE.moveYaw, diff < 179.0F);
+            return;
+        }
+        if (MACHINE.action != ActionType.IRON_BODY) {
+            return;
+        }
+        int t = now - MACHINE.actionStart;
+        if (t < 0 || t >= CombatTuning.IRON_BODY_DASH_TICKS) {
+            return;
+        }
+        Vec3 dir = directionFromYaw(MACHINE.facingYaw);
+        player.setDeltaMovement(dir.x * CombatTuning.IRON_BODY_DASH_POWER,
+                player.getDeltaMovement().y, dir.z * CombatTuning.IRON_BODY_DASH_POWER);
+        player.hurtMarked = true;
+    }
+
+    /** 蓄力定身：清空方向输入与水平动量，只有肩撞能改位置/朝向 */
+    private static void handleChargeRoot(LocalPlayer player) {
+        if (MACHINE.action != ActionType.CHARGE || !CombatTuning.CHARGE_ROOTED) {
+            return;
+        }
+        player.input.forwardImpulse = 0.0F;
+        player.input.leftImpulse = 0.0F;
+        Vec3 motion = player.getDeltaMovement();
+        player.setDeltaMovement(0.0D, motion.y, 0.0D);
+        player.setSprinting(false);
+    }
+
+    /**
+     * 身体朝向与视角解耦：
+     * 蓄力 / 攻击 / 闪避 / 肩撞时把 {@code yBodyRot}、{@code yHeadRot} 锁到权威朝向，
+     * 相机（{@code yRot}）仍由鼠标自由控制。
+     */
+    private static void handleBodyFacing(LocalPlayer player) {
+        if (!MACHINE.mode.isCombat()) {
+            return;
+        }
+        ActionType action = MACHINE.action;
+        if (!(action == ActionType.CHARGE || action == ActionType.IRON_BODY
+                || action == ActionType.DODGE || action.isAttack())) {
+            return;
+        }
+        float facing = action == ActionType.CHARGE ? MACHINE.chargeYaw : MACHINE.facingYaw;
+        player.yBodyRot = facing;
+        player.yBodyRotO = facing;
+        player.yHeadRot = facing;
+        player.yHeadRotO = facing;
+    }
+
+    private static boolean hasDirectionalInput(LocalPlayer player) {
+        return Math.abs(player.input.forwardImpulse) > 0.01F || Math.abs(player.input.leftImpulse) > 0.01F;
+    }
+
+    /** 相机前方为基准，把 WASD 合成成世界方向 yaw */
+    private static float computeMoveYaw(LocalPlayer player) {
         float forward = player.input.forwardImpulse;
         float left = player.input.leftImpulse;
-        Vec3 look = player.getLookAngle();
-        Vec3 forwardVec = new Vec3(look.x, 0.0D, look.z);
-        if (forwardVec.lengthSqr() < 1.0E-4D) {
-            forwardVec = new Vec3(0.0D, 0.0D, 1.0D);
+        if (Math.abs(forward) < 0.01F && Math.abs(left) < 0.01F) {
+            return player.getYRot();
         }
-        forwardVec = forwardVec.normalize();
-        Vec3 leftVec = new Vec3(-forwardVec.z, 0.0D, forwardVec.x);
+        double yawRad = Math.toRadians(player.getYRot());
+        Vec3 forwardVec = new Vec3(-Math.sin(yawRad), 0.0D, Math.cos(yawRad));
+        Vec3 leftVec = new Vec3(Math.cos(yawRad), 0.0D, Math.sin(yawRad));
         Vec3 dir = forwardVec.scale(forward).add(leftVec.scale(left));
-        if (dir.lengthSqr() < 1.0E-4D) {
-            dir = forwardVec.reverse();
+        if (dir.lengthSqr() < 1.0E-6D) {
+            return player.getYRot();
         }
         dir = dir.normalize();
-        player.setDeltaMovement(dir.x * CombatTuning.DODGE_POWER, player.getDeltaMovement().y, dir.z * CombatTuning.DODGE_POWER);
-        player.hurtMarked = true;
+        return (float) (Math.toDegrees(Math.atan2(dir.z, dir.x)) - 90.0D);
+    }
+
+    private static Vec3 directionFromYaw(float yaw) {
+        double rad = Math.toRadians(yaw);
+        return new Vec3(-Math.sin(rad), 0.0D, Math.cos(rad));
     }
 
     private static boolean obstacleAhead(LocalPlayer player) {
@@ -379,7 +513,8 @@ public final class ClientCombatState {
             return false;
         }
         horiz = horiz.normalize();
-        BlockPos front = BlockPos.containing(player.getX() + horiz.x, player.getY() + 0.6D, player.getZ() + horiz.z);
+        BlockPos front = BlockPos.containing(player.getX() + horiz.x, player.getY() + 0.6D,
+                player.getZ() + horiz.z);
         return !player.level().getBlockState(front).getCollisionShape(player.level(), front).isEmpty();
     }
 
@@ -404,7 +539,7 @@ public final class ClientCombatState {
         if (local == null || packet.entityId() != local.getId()) {
             REMOTE.put(packet.entityId(),
                     new RemoteState(packet.mode(), packet.action(), packet.actionStart(), packet.chargeStart(),
-                            packet.chargeLevel()));
+                            packet.chargeLevel(), packet.facingYaw(), packet.moveYaw()));
             return;
         }
 
@@ -414,16 +549,20 @@ public final class ClientCombatState {
         MACHINE.comboHits = packet.comboHits();
         MACHINE.lockTarget = packet.lockTarget();
         MACHINE.chargeLevel = packet.chargeLevel();
+        MACHINE.moveYaw = packet.moveYaw();
 
         if (PENDING.isEmpty()) {
             MACHINE.mode = packet.mode();
             MACHINE.action = packet.action();
             MACHINE.actionStart = packet.actionStart();
             MACHINE.chargeStart = packet.chargeStart();
+            if (MACHINE.action == ActionType.CHARGE) {
+                MACHINE.chargeYaw = packet.facingYaw();
+            }
+            MACHINE.facingYaw = packet.facingYaw();
             MACHINE.hitDone = true;
             MACHINE.seq = Math.max(MACHINE.seq, packet.seq());
         }
-        // 服务端已确认的耐力/姿态立即生效，避免数值回弹
         if (packet.mode() == CombatMode.EXPLORE && MACHINE.mode.isCombat() && PENDING.isEmpty()) {
             MACHINE.mode = CombatMode.EXPLORE;
         }
@@ -459,20 +598,6 @@ public final class ClientCombatState {
         lastSeenMode = MACHINE.mode;
     }
 
-    private static void handleChargeSlow(LocalPlayer player) {
-        if (MACHINE.action != ActionType.CHARGE) {
-            return;
-        }
-        float factor = switch (MACHINE.chargeLevel) {
-            case 3 -> CombatTuning.CHARGE_MOVE_LEVEL_3;
-            case 2 -> CombatTuning.CHARGE_MOVE_LEVEL_2;
-            case 1 -> CombatTuning.CHARGE_MOVE_LEVEL_1;
-            default -> CombatTuning.CHARGE_MOVE_LEVEL_0;
-        };
-        Vec3 motion = player.getDeltaMovement();
-        player.setDeltaMovement(motion.x * factor, motion.y, motion.z * factor);
-    }
-
     private static void handleLockCamera(LocalPlayer player) {
         if (MACHINE.lockTarget < 0 || player.level() == null) {
             return;
@@ -483,10 +608,10 @@ public final class ClientCombatState {
         }
         Vec3 delta = living.getBoundingBox().getCenter().subtract(player.getEyePosition());
         float targetYaw = (float) (Math.toDegrees(Math.atan2(delta.z, delta.x)) - 90.0D);
-        float targetPitch = (float) -Math.toDegrees(Math.atan2(delta.y, Math.sqrt(delta.x * delta.x + delta.z * delta.z)));
-        float yawDelta = net.minecraft.util.Mth.wrapDegrees(targetYaw - player.getYRot());
+        float targetPitch = (float) -Math.toDegrees(Math.atan2(delta.y,
+                Math.sqrt(delta.x * delta.x + delta.z * delta.z)));
+        float yawDelta = Mth.wrapDegrees(targetYaw - player.getYRot());
         player.setYRot(player.getYRot() + yawDelta * 0.35F);
-        player.setYHeadRot(player.getYRot());
         player.setXRot(player.getXRot() + (targetPitch - player.getXRot()) * 0.30F);
     }
 
@@ -507,7 +632,8 @@ public final class ClientCombatState {
                 candidates = player.level()
                         .getEntitiesOfClass(LivingEntity.class,
                                 player.getBoundingBox().inflate(CombatTuning.LOCK_RANGE),
-                                e -> e != player && e.isAlive() && !(e instanceof net.minecraft.world.entity.player.Player))
+                                e -> e != player && e.isAlive()
+                                        && !(e instanceof net.minecraft.world.entity.player.Player))
                         .stream()
                         .sorted(java.util.Comparator.comparingDouble(player::distanceToSqr))
                         .toList();

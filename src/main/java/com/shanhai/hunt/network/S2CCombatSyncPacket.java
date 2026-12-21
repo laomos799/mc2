@@ -20,7 +20,10 @@ public record S2CCombatSyncPacket(int entityId,
                                   int lockTarget,
                                   int seq,
                                   boolean invulnerable,
-                                  boolean parrying) {
+                                  boolean parrying,
+                                  float facingYaw,
+                                  float moveYaw,
+                                  boolean hyperArmor) {
 
     public static void encode(S2CCombatSyncPacket msg, FriendlyByteBuf buf) {
         buf.writeVarInt(msg.entityId);
@@ -36,6 +39,9 @@ public record S2CCombatSyncPacket(int entityId,
         buf.writeVarInt(msg.seq);
         buf.writeBoolean(msg.invulnerable);
         buf.writeBoolean(msg.parrying);
+        buf.writeFloat(msg.facingYaw);
+        buf.writeFloat(msg.moveYaw);
+        buf.writeBoolean(msg.hyperArmor);
     }
 
     public static S2CCombatSyncPacket decode(FriendlyByteBuf buf) {
@@ -51,6 +57,9 @@ public record S2CCombatSyncPacket(int entityId,
                 buf.readVarInt(),
                 buf.readVarInt(),
                 buf.readBoolean(),
+                buf.readBoolean(),
+                buf.readFloat(),
+                buf.readFloat(),
                 buf.readBoolean());
     }
 }

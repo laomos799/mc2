@@ -15,10 +15,17 @@ package com.shanhai.hunt.combat;
  * @param knockback   击退强度
  * @param reach       额外触及距离（格）
  * @param arcDegrees  水平扇形判定角
+ * @param dash        前摇+判定期间沿朝向的突进速度（0 表示不位移），用于肩撞
  */
 public record CombatMove(int windup, int active, int recovery, int cancelFrom,
                          float damage, float stamina, float knockback,
-                         double reach, double arcDegrees) {
+                         double reach, double arcDegrees, float dash) {
+
+    public CombatMove(int windup, int active, int recovery, int cancelFrom,
+                      float damage, float stamina, float knockback,
+                      double reach, double arcDegrees) {
+        this(windup, active, recovery, cancelFrom, damage, stamina, knockback, reach, arcDegrees, 0.0F);
+    }
 
     public int total() {
         return windup + active + recovery;
@@ -27,5 +34,10 @@ public record CombatMove(int windup, int active, int recovery, int cancelFrom,
     /** 伤害结算的 tick 偏移（相对 actionStart） */
     public int hitOffset() {
         return windup;
+    }
+
+    /** 是否处于前摇/判定（可结算、不可被普通取消） */
+    public boolean inWindup(int t) {
+        return t < windup + active;
     }
 }

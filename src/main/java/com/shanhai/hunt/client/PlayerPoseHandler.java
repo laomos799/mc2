@@ -20,8 +20,11 @@ import net.minecraftforge.client.event.RenderPlayerEvent;
  * <ol>
  *     <li>Pre 里设置手臂 ArmPose（Forge 事件层面的姿势提示）</li>
  *     <li>真正的 ModelPart 摆姿势由客户端 Mixin 在 HumanoidModel.setupAnim 末尾调用
- *     {@link #applyThirdPerson}，这是全工程唯一一处 Mixin，不涉及按键或玩家列表</li>
+ *     {@link #applyThirdPerson}</li>
  * </ol>
+ *
+ * <p>第二版补充：所有时间轴都走 {@link CombatFeel#animationTime(int)}，
+ * 命中 hitstop 时姿势也会停住；其他玩家用同步下来的 facingYaw 做朝向补偿。</p>
  */
 public final class PlayerPoseHandler {
 
@@ -62,8 +65,31 @@ public final class PlayerPoseHandler {
         if (mc.level == null) {
             return;
         }
-        float phase = (mc.level.getGameTime() - state.actionStart()) + mc.getFrameTime();
+        float phase = (CombatFeel.animationTime((int) mc.level.getGameTime()) - state.actionStart())
+                + mc.getFrameTime();
         applyPose(model, state.action(), phase, state.chargeLevel());
+        applyRemoteFacing(model, player, state);
+    }
+
+    /**
+     * 其他玩家的身体朝向：服务端只同步了 facingYaw，没有同步 yBodyRot，
+     * 这里把差值补到 body 的 yRot 上（head/arm 都是 body 的子节点，会一起转）。
+     */
+    private static void applyRemoteFacing(HumanoidModel<?> model, Player player,
+                                          ClientCombatState.PoseState state) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null && player.getUUID().equals(mc.player.getUUID())) {
+            return;
+        }
+        ActionType action = state.action();
+        if (!(action == ActionType.CHARGE || action == ActionType.IRON_BODY
+                || action == ActionType.DODGE || action.isAttack())) {
+            return;
+        }
+        float partial = mc.getFrameTime();
+        float bodyYaw = Mth.rotLerp(partial, player.yBodyRotO, player.yBodyRot);
+        float delta = Mth.wrapDegrees(state.facingYaw() - bodyYaw);
+        model.body.yRot += (float) Math.toRadians(delta);
     }
 
     private static void applyPose(HumanoidModel<?> model, ActionType action, float phase, int chargeLevel) {
@@ -94,12 +120,16 @@ public final class PlayerPoseHandler {
                 model.head.yRot = -model.body.yRot * 0.4F;
             }
             case IRON_BODY -> {
-                model.body.xRot = 0.45F;
-                model.head.xRot = -0.25F;
-                model.rightArm.xRot = -0.20F;
-                model.rightArm.yRot = -0.55F;
-                model.leftArm.xRot = -0.20F;
-                model.leftArm.yRot = 0.55F;
+                // 肩撞：压缩身体、双臂回收、整体前倾，读起来像「整个人撞出去」
+                float progress = Mth.clamp(phase / 10.0F, 0.0F, 1.0F);
+                model.body.xRot = 0.35F + 0.25F * progress;
+                model.head.xRot = -0.25F - 0.15F * progress;
+                model.rightArm.xRot = -0.15F;
+                model.rightArm.yRot = -0.35F;
+                model.rightArm.zRot = -0.45F;
+                model.leftArm.xRot = -0.15F;
+                model.leftArm.yRot = 0.35F;
+                model.leftArm.zRot = 0.45F;
             }
             case DODGE -> {
                 model.body.xRot = 0.65F;
@@ -178,6 +208,9 @@ public final class PlayerPoseHandler {
     }
 
     private static float timeline(CombatMove move, float phase) {
+        if (move == null) {
+            return 0.0F;
+        }
         int total = move.total();
         return Mth.clamp(phase / Math.max(1, total), 0.0F, 1.0F);
     }
@@ -207,7 +240,8 @@ public final class PlayerPoseHandler {
         if (!state.mode().isCombat() && state.action() != ActionType.STOW) {
             return;
         }
-        float phase = (mc.level.getGameTime() - state.actionStart()) + mc.getFrameTime();
+        float phase = (CombatFeel.animationTime((int) mc.level.getGameTime()) - state.actionStart())
+                + mc.getFrameTime();
         PoseStack poseStack = event.getPoseStack();
         switch (state.action()) {
             case CHARGE -> {
@@ -216,7 +250,7 @@ public final class PlayerPoseHandler {
                 poseStack.mulPose(com.mojang.math.Axis.XP.rotationDegrees(-18.0F * k));
                 poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(12.0F * k));
             }
-            case LIGHT_1, LIGHT_2, LIGHT_3, HEAVY, CHARGED_SLASH -> {
+            case LIGHT_1, LIGHT_2, LIGHT_3, HEAVY, CHARGED_SLASH, IRON_BODY -> {
                 CombatMove move = GreatswordWeapon.INSTANCE.move(state.action());
                 if (move != null) {
                     float k = timeline(move, phase);

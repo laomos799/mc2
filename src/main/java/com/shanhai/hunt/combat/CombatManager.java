@@ -14,6 +14,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.PacketDistributor;
@@ -29,7 +30,9 @@ import java.util.UUID;
 /**
  * 服务端战斗调度：推进状态机、在固定 tick 结算命中、下发同步与反馈。
  *
- * <p>判定真值全部在服务端：客户端只发输入意图并做本地预测，命中与伤害以本类为准。</p>
+ * <p>判定真值全部在服务端：客户端只发输入意图并做本地预测，命中与伤害以本类为准。
+ * 第二版判定方向改用状态机里的 {@link CombatStateMachine#facingYaw}，
+ * 这样「蓄力定身」「肩撞改朝向」「闪避横向位移但身体不动」在双端都一致。</p>
  */
 public final class CombatManager {
 
@@ -77,8 +80,8 @@ public final class CombatManager {
 
         ICombatWeapon weapon = WeaponRegistry.get(player.getMainHandItem());
         if (machine.mode.isCombat() && weapon == null) {
-            // 手上的武器没了：强制收刀，避免停留在无法交互的状态
-            machine.exitCombat(now);
+            // 主手武器没了（被替换/掉落/异常）：强制收刀，避免停留在无法交互的状态
+            stow(player, data, now);
         }
         if (weapon != null) {
             machine.weapon = weapon;
@@ -118,6 +121,8 @@ public final class CombatManager {
             machine.weapon = weapon;
         }
 
+        updateFacing(player, machine, packet);
+
         switch (packet.action()) {
             case TOGGLE_MODE -> toggleMode(player, data);
             case LIGHT -> machine.requestLight(now);
@@ -139,28 +144,67 @@ public final class CombatManager {
             }
         }
 
-        // 攻击时朝锁定目标对齐，保证服务端判定方向与客户端表现一致
-        if (machine.action.isAttack() && machine.lockTarget >= 0) {
-            faceLockedTarget(player, machine);
+        sync(player, data, now, true);
+    }
+
+    /**
+     * 结算本次输入对应的「权威朝向」：
+     * <ul>
+     *     <li>有锁定：朝目标</li>
+     *     <li>无锁定：朝玩家视角前方</li>
+     *     <li>肩撞带方向输入：朝向 = 输入方向（这就是「肩撞能调整朝向」）</li>
+     *     <li>闪避只改位移方向，朝向仍看锁定/相机</li>
+     * </ul>
+     */
+    private static void updateFacing(ServerPlayer player, CombatStateMachine machine, C2SCombatInputPacket packet) {
+        LivingEntity locked = getLockedTarget(player, machine);
+
+        // 肩撞：方向取输入方向；没有输入就取当前朝向（蓄力中取蓄力朝向）
+        if (packet.action() == InputAction.IRON_BODY) {
+            float base;
+            if (machine.action == ActionType.CHARGE) {
+                base = machine.chargeYaw;
+            } else if (machine.action == ActionType.IRON_BODY) {
+                base = machine.facingYaw;
+            } else {
+                base = locked != null ? yawTo(player, locked) : player.getYRot();
+            }
+            machine.facingYaw = packet.hasMove() ? packet.moveYaw() : base;
+            machine.moveYaw = machine.facingYaw;
+            return;
         }
 
-        sync(player, data, now, true);
+        // 肩撞进行中：方向已经定死，接续的蓄力斩/轻击沿用这个方向
+        if (machine.action == ActionType.IRON_BODY) {
+            return;
+        }
+
+        // 蓄力中：朝向锁死在蓄力开始的方向，只有肩撞能改
+        if (machine.action == ActionType.CHARGE) {
+            machine.facingYaw = machine.chargeYaw;
+            if (packet.action() == InputAction.DODGE) {
+                machine.moveYaw = packet.hasMove() ? packet.moveYaw() : machine.chargeYaw + 180.0F;
+            }
+            return;
+        }
+
+        machine.facingYaw = locked != null ? yawTo(player, locked) : player.getYRot();
+        if (packet.action() == InputAction.DODGE) {
+            machine.moveYaw = packet.hasMove() ? packet.moveYaw() : machine.facingYaw + 180.0F;
+        }
     }
 
     public static void toggleMode(ServerPlayer player, ServerCombatData data) {
         CombatStateMachine machine = data.machine;
         int now = (int) player.serverLevel().getGameTime();
         if (machine.mode.isCombat()) {
-            machine.exitCombat(now);
+            stow(player, data, now);
             player.displayClientMessage(Component.translatable("message.shanhai.combat.stowed"), true);
         } else {
-            ICombatWeapon weapon = WeaponRegistry.get(player.getMainHandItem());
-            if (weapon == null) {
+            if (!draw(player, data, now)) {
                 player.displayClientMessage(Component.translatable("message.shanhai.combat.need_weapon"), true);
                 return;
             }
-            machine.weapon = weapon;
-            machine.enterCombat(now);
             player.displayClientMessage(Component.translatable("message.shanhai.combat.drawn"), true);
         }
         sync(player, data, now, true);
@@ -168,6 +212,47 @@ public final class CombatManager {
 
     public static void toggleMode(ServerPlayer player) {
         toggleMode(player, data(player));
+    }
+
+    /**
+     * 拔刀：把战斗武器槽里的武器换到主手，原主手物品暂存。
+     * 槽里没有武器就不允许进战斗——这是第二版「只有放进槽里才能 Tab」的服务端校验。
+     */
+    public static boolean draw(ServerPlayer player, ServerCombatData data, int now) {
+        CombatWeaponSlot slot = CombatWeaponSlot.get(player);
+        if (slot == null || !slot.holdsWeapon()) {
+            return false;
+        }
+        CombatStateMachine machine = data.machine;
+        ItemStack weapon = slot.get().copy();
+        int selected = player.getInventory().selected;
+        data.savedMainHand = player.getInventory().getItem(selected).copy();
+        player.getInventory().setItem(selected, weapon);
+        slot.set(ItemStack.EMPTY);
+
+        machine.weapon = WeaponRegistry.get(player.getMainHandItem());
+        machine.facingYaw = player.getYRot();
+        machine.moveYaw = player.getYRot();
+        machine.enterCombat(now);
+        return true;
+    }
+
+    /** 收刀：主手武器回槽，原主手物品还原 */
+    public static void stow(ServerPlayer player, ServerCombatData data, int now) {
+        CombatStateMachine machine = data.machine;
+        int selected = player.getInventory().selected;
+        ItemStack main = player.getInventory().getItem(selected);
+        CombatWeaponSlot slot = CombatWeaponSlot.get(player);
+        if (slot != null && WeaponRegistry.get(main) != null) {
+            slot.set(main.copy());
+            player.getInventory().setItem(selected, data.savedMainHand.copy());
+            data.savedMainHand = ItemStack.EMPTY;
+        } else if (!data.savedMainHand.isEmpty()) {
+            // 主手已经不是武器（玩家可能在背包界面里把它挪走了）：暂存物品还给玩家，不要覆盖
+            player.getInventory().placeItemBackInInventory(data.savedMainHand.copy());
+            data.savedMainHand = ItemStack.EMPTY;
+        }
+        machine.exitCombat(now);
     }
 
     public static void resetStamina(ServerPlayer player) {
@@ -180,7 +265,27 @@ public final class CombatManager {
     public static void onLogin(ServerPlayer player) {
         ServerCombatData data = data(player);
         data.machine.reset((int) player.serverLevel().getGameTime());
+        data.savedMainHand = ItemStack.EMPTY;
         sync(player, data, (int) player.serverLevel().getGameTime(), true);
+        CombatWeaponSlot.sync(player);
+        // 武器槽 Mixin 自检：原版 InventoryMenu 46 个槽，加上武器槽应为 47
+        int slots = player.inventoryMenu.slots.size();
+        com.shanhai.hunt.ShanhaiHunt.LOGGER.info("[山海猎录] 背包槽位自检: {} 个（期望 47，多出的一个是战斗武器槽）", slots);
+    }
+
+    /**
+     * 死亡/退游戏：如果还在战斗态，先把主手武器收回槽里，避免作为掉落物掉出去。
+     * （槽位本身不走玩家背包，死亡默认不掉落。）
+     */
+    public static void ensureStowed(ServerPlayer player) {
+        ServerCombatData data = dataIfPresent(player);
+        if (data == null) {
+            return;
+        }
+        int now = (int) player.serverLevel().getGameTime();
+        if (data.machine.mode.isCombat()) {
+            stow(player, data, now);
+        }
     }
 
     // ------------------------------------------------------------------
@@ -208,8 +313,10 @@ public final class CombatManager {
 
         float damage = move.damage();
         boolean heavy = false;
+        int chargeLevel = 0;
         if (machine.action == ActionType.CHARGED_SLASH) {
-            damage = weapon.chargeDamage(machine.chargeLevel);
+            chargeLevel = machine.chargeLevel;
+            damage = weapon.chargeDamage(chargeLevel);
             heavy = true;
         } else if (machine.action == ActionType.IRON_BODY) {
             damage += machine.chargeLevel * 3.0F;
@@ -218,12 +325,15 @@ public final class CombatManager {
             heavy = true;
         }
 
-        Vec3 eye = player.getEyePosition();
-        Vec3 look = player.getLookAngle();
-        LivingEntity locked = getLockedTarget(player, machine);
-        if (locked != null) {
-            look = locked.getBoundingBox().getCenter().subtract(eye).normalize();
+        int hitstop = heavy ? CombatTuning.HITSTOP_HEAVY : CombatTuning.HITSTOP_LIGHT;
+        if (machine.action == ActionType.CHARGED_SLASH) {
+            hitstop = CombatTuning.HITSTOP_CHARGED_BASE + chargeLevel;
         }
+
+        Vec3 eye = player.getEyePosition();
+        // 判定方向用权威朝向，不用 getLookAngle()：蓄力定身 / 肩撞改朝向时才能对上
+        double yawRad = Math.toRadians(machine.facingYaw);
+        Vec3 look = new Vec3(-Math.sin(yawRad), 0.0D, Math.cos(yawRad)).normalize();
 
         double reach = Math.max(move.reach(), weapon.reach() * 0.55D);
         AABB area = player.getBoundingBox().inflate(reach, 2.0D, reach);
@@ -238,7 +348,8 @@ public final class CombatManager {
                 continue;
             }
             if (distance > 0.01D) {
-                double angle = Math.toDegrees(Math.acos(Math.max(-1.0D, Math.min(1.0D, delta.normalize().dot(look)))));
+                Vec3 horizontal = new Vec3(delta.x, 0.0D, delta.z).normalize();
+                double angle = Math.toDegrees(Math.acos(Math.max(-1.0D, Math.min(1.0D, horizontal.dot(look)))));
                 if (angle > move.arcDegrees() * 0.5D) {
                     continue;
                 }
@@ -246,23 +357,17 @@ public final class CombatManager {
             hits.add(target);
         }
 
-        Vec3 knockDir = new Vec3(look.x, 0.0D, look.z);
-        if (knockDir.lengthSqr() < 1.0E-4D) {
-            knockDir = new Vec3(0.0D, 0.0D, 1.0D);
-        }
-        knockDir = knockDir.normalize();
-
         for (LivingEntity target : hits) {
             boolean hurt = target.hurt(player.damageSources().playerAttack(player), damage);
             if (!hurt) {
                 continue;
             }
-            target.knockback(move.knockback(), knockDir.x, knockDir.z);
+            target.knockback(move.knockback(), look.x, look.z);
             if (machine.action == ActionType.UP_SLASH) {
                 target.setDeltaMovement(target.getDeltaMovement().add(0.0D, 0.32D, 0.0D));
                 target.hurtMarked = true;
             }
-            spawnHitFeedback(player, target, damage, heavy);
+            spawnHitFeedback(player, target, damage, heavy, chargeLevel, hitstop);
         }
 
         if (!hits.isEmpty()) {
@@ -271,23 +376,68 @@ public final class CombatManager {
             player.resetAttackStrengthTicker();
         }
 
+        // 挥击风声：每次判定都放，命中的撞击声在 spawnHitFeedback 里分层播
         float pitch = heavy ? 0.70F : 1.05F;
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.9F, pitch);
+        if (heavy) {
+            player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                    SoundEvents.PLAYER_ATTACK_STRONG, SoundSource.PLAYERS, 0.8F, 0.65F);
+        }
     }
 
-    private static void spawnHitFeedback(ServerPlayer player, LivingEntity target, float damage, boolean heavy) {
+    private static void spawnHitFeedback(ServerPlayer player, LivingEntity target, float damage,
+                                         boolean heavy, int chargeLevel, int hitstop) {
         double x = target.getX();
         double y = target.getY() + target.getBbHeight() * 0.75D;
         double z = target.getZ();
 
         if (player.level() instanceof ServerLevel serverLevel) {
             serverLevel.sendParticles(ParticleTypes.SWEEP_ATTACK, x, y, z, 2, 0.3D, 0.2D, 0.3D, 0.0D);
-            serverLevel.sendParticles(ParticleTypes.CRIT, x, y, z, heavy ? 12 : 6, 0.25D, 0.25D, 0.25D, 0.2D);
+            int count = heavy ? CombatTuning.HIT_PARTICLES_HEAVY : CombatTuning.HIT_PARTICLES_LIGHT;
+            serverLevel.sendParticles(ParticleTypes.CRIT, x, y, z, count, 0.25D, 0.25D, 0.25D, 0.2D);
+            if (chargeLevel >= 2) {
+                serverLevel.sendParticles(ParticleTypes.END_ROD, x, y, z, 8, 0.2D, 0.2D, 0.2D, 0.05D);
+            }
+        }
+
+        // 分层音效：轻击 / 重击 / 高蓄力各一层，叠加出「重量」
+        target.level().playSound(null, target.getX(), target.getY(), target.getZ(),
+                SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, heavy ? 1.0F : 0.6F,
+                heavy ? 0.75F : 1.35F);
+        if (chargeLevel >= 3) {
+            target.level().playSound(null, target.getX(), target.getY(), target.getZ(),
+                    SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 0.35F, 1.7F);
         }
 
         CombatNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player),
-                new S2CHitFeedbackPacket(x, y, z, damage, heavy, false));
+                new S2CHitFeedbackPacket(player.getId(), x, y, z, damage, heavy, false, chargeLevel, hitstop));
+    }
+
+    /** 完美格挡反馈：反震特效 + hitstop + 弹开攻击者 */
+    public static void parryFeedback(ServerPlayer player, @Nullable LivingEntity attacker) {
+        int now = (int) player.serverLevel().getGameTime();
+        if (player.level() instanceof ServerLevel serverLevel) {
+            Vec3 eye = player.getEyePosition();
+            serverLevel.sendParticles(ParticleTypes.ENCHANTED_HIT, eye.x, eye.y, eye.z, 24,
+                    0.5D, 0.5D, 0.5D, 0.3D);
+            serverLevel.sendParticles(ParticleTypes.END_ROD, eye.x, eye.y, eye.z, 10,
+                    0.4D, 0.4D, 0.4D, 0.05D);
+        }
+        player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                SoundEvents.SHIELD_BLOCK, SoundSource.PLAYERS, 1.2F, 1.7F);
+        if (attacker != null) {
+            Vec3 dir = player.position().subtract(attacker.position());
+            Vec3 horizontal = new Vec3(dir.x, 0.0D, dir.z);
+            if (horizontal.lengthSqr() > 1.0E-4D) {
+                horizontal = horizontal.normalize();
+                attacker.knockback(CombatTuning.PARRY_KNOCKBACK, horizontal.x, horizontal.z);
+            }
+        }
+        CombatNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player),
+                new S2CHitFeedbackPacket(player.getId(), player.getX(), player.getEyeY(), player.getZ(), 0.0F,
+                        true, true, 0, CombatTuning.HITSTOP_PARRY));
+        sync(player, data(player), now, true);
     }
 
     // ------------------------------------------------------------------
@@ -300,7 +450,8 @@ public final class CombatManager {
             return null;
         }
         Entity entity = player.level().getEntity(machine.lockTarget);
-        if (entity instanceof LivingEntity living && living.isAlive() && player.distanceTo(living) <= CombatTuning.LOCK_RANGE + 4.0D) {
+        if (entity instanceof LivingEntity living && living.isAlive()
+                && player.distanceTo(living) <= CombatTuning.LOCK_RANGE + 4.0D) {
             return living;
         }
         return null;
@@ -318,11 +469,7 @@ public final class CombatManager {
     private static void toggleLock(ServerPlayer player, CombatStateMachine machine, int index) {
         List<LivingEntity> candidates = lockCandidates(player);
         if (index >= 0) {
-            if (index < candidates.size()) {
-                machine.lockTarget = candidates.get(index).getId();
-            } else {
-                machine.lockTarget = -1;
-            }
+            machine.lockTarget = index < candidates.size() ? candidates.get(index).getId() : -1;
             return;
         }
         if (machine.lockTarget >= 0 && getLockedTarget(player, machine) != null) {
@@ -338,17 +485,9 @@ public final class CombatManager {
         }
     }
 
-    /** 攻击瞬间把身体朝向锁定目标（服务端视角一致） */
-    private static void faceLockedTarget(ServerPlayer player, CombatStateMachine machine) {
-        LivingEntity target = getLockedTarget(player, machine);
-        if (target == null) {
-            return;
-        }
+    private static float yawTo(ServerPlayer player, LivingEntity target) {
         Vec3 delta = target.position().subtract(player.position());
-        float yaw = (float) (Math.toDegrees(Math.atan2(delta.z, delta.x)) - 90.0D);
-        player.setYRot(yaw);
-        player.setYHeadRot(yaw);
-        player.setYBodyRot(yaw);
+        return (float) (Math.toDegrees(Math.atan2(delta.z, delta.x)) - 90.0D);
     }
 
     // ------------------------------------------------------------------
@@ -360,7 +499,8 @@ public final class CombatManager {
         boolean critical = machine.mode != data.lastSyncMode
                 || machine.action != data.lastSyncAction
                 || machine.actionStart != data.lastSyncActionStart
-                || machine.seq != data.lastSyncSeq;
+                || machine.seq != data.lastSyncSeq
+                || Math.abs(machine.facingYaw - data.lastSyncFacing) > 0.5F;
         if (!force && !critical && data.syncCooldown > 0) {
             data.syncCooldown--;
             return;
@@ -370,11 +510,13 @@ public final class CombatManager {
         data.lastSyncAction = machine.action;
         data.lastSyncActionStart = machine.actionStart;
         data.lastSyncSeq = machine.seq;
+        data.lastSyncFacing = machine.facingYaw;
 
         S2CCombatSyncPacket packet = new S2CCombatSyncPacket(player.getId(), machine.mode, machine.action,
                 machine.actionStart, machine.chargeStart, machine.computeChargeLevel(now),
                 machine.stamina, machine.comboStage, machine.comboHits, machine.lockTarget, machine.seq,
-                machine.isInvulnerable(now), machine.isParryWindow(now));
+                machine.isInvulnerable(now), machine.isParryWindow(now),
+                machine.facingYaw, machine.moveYaw, machine.isHyperArmor(now));
 
         CombatNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player), packet);
     }

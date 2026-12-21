@@ -7,15 +7,19 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.shanhai.hunt.ShanhaiHunt;
 import com.shanhai.hunt.combat.CombatManager;
 import com.shanhai.hunt.combat.CombatStateMachine;
+import com.shanhai.hunt.combat.CombatTuning;
+import com.shanhai.hunt.combat.CombatWeaponSlot;
 import com.shanhai.hunt.combat.ServerCombatData;
 import com.shanhai.hunt.entity.TrainingDummy;
 import com.shanhai.hunt.registry.ModEntities;
+import com.shanhai.hunt.registry.ModItems;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -24,7 +28,7 @@ import net.minecraftforge.fml.common.Mod;
 import java.util.List;
 
 /**
- * /combat：查看状态、重置耐力、刷训练假人。
+ * /combat：查看状态（含连段路线与可接招式）、重置耐力、刷训练假人、把大剑放进武器槽。
  */
 @Mod.EventBusSubscriber(modid = ShanhaiHunt.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class CombatCommand {
@@ -41,7 +45,7 @@ public final class CombatCommand {
                         .executes(ctx -> {
                             ServerCombatData data = CombatManager.data(player(ctx));
                             return feedback(ctx, "耐力 " + Math.round(data.machine.stamina) + " / "
-                                    + Math.round(com.shanhai.hunt.combat.CombatTuning.MAX_STAMINA));
+                                    + Math.round(CombatTuning.MAX_STAMINA));
                         })
                         .then(Commands.literal("reset").executes(ctx -> {
                             ServerPlayer player = player(ctx);
@@ -53,6 +57,8 @@ public final class CombatCommand {
                         .then(Commands.argument("count", IntegerArgumentType.integer(1, 16))
                                 .executes(ctx -> spawnDummies(ctx, IntegerArgumentType.getInteger(ctx, "count")))))
                 .then(Commands.literal("clear").executes(CombatCommand::clearDummies))
+                .then(Commands.literal("weapon").executes(CombatCommand::giveWeapon))
+                .then(Commands.literal("slot").executes(CombatCommand::slotStatus))
                 .then(Commands.literal("mode")
                         .then(Commands.literal("combat").executes(ctx -> setMode(ctx, true)))
                         .then(Commands.literal("explore").executes(ctx -> setMode(ctx, false)))));
@@ -67,11 +73,41 @@ public final class CombatCommand {
         CombatStateMachine machine = CombatManager.data(player).machine;
         int now = (int) player.serverLevel().getGameTime();
         String text = String.format(
-                "模式=%s 动作=%s 动作已进行=%d tick 耐力=%.1f 连招=%d/%d 连击=%d 蓄力=%d 锁定=%s",
-                machine.mode, machine.action, now - machine.actionStart, machine.stamina,
-                machine.comboStage, 3, machine.comboHits, machine.computeChargeLevel(now),
-                machine.lockTarget >= 0 ? String.valueOf(machine.lockTarget) : "无");
-        return feedback(ctx, text);
+                "模式=%s 动作=%s 已进行=%d tick 耐力=%.1f 连段路线=%s 可接=%s 连击=%d 蓄力=%d 锁定=%s 霸体=%s",
+                machine.mode, CombatStateMachine.shortName(machine.action), now - machine.actionStart,
+                machine.stamina, machine.routeText(), machine.nextOptions(now), machine.comboHits,
+                machine.computeChargeLevel(now),
+                machine.lockTarget >= 0 ? String.valueOf(machine.lockTarget) : "无",
+                machine.isHyperArmor(now) ? "是" : "否");
+        feedback(ctx, text);
+        CombatWeaponSlot slot = CombatWeaponSlot.get(player);
+        String slotText = slot == null ? "无能力"
+                : (slot.isEmpty() ? "空" : slot.get().getHoverName().getString() + " ×" + slot.get().getCount());
+        return feedback(ctx, "武器槽=" + slotText + " 缓冲输入=" + (machine.buffered() == null ? "无" : machine.buffered().name()));
+    }
+
+    private static int slotStatus(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer player = player(ctx);
+        CombatWeaponSlot slot = CombatWeaponSlot.get(player);
+        if (slot == null) {
+            return feedback(ctx, "武器槽能力未挂载");
+        }
+        ItemStack stack = slot.get();
+        return feedback(ctx, "武器槽=" + (stack.isEmpty() ? "空" : stack.getHoverName().getString()));
+    }
+
+    /** 测试用：直接把大剑放进战斗武器槽（免去手动从背包拖） */
+    private static int giveWeapon(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer player = player(ctx);
+        CombatWeaponSlot slot = CombatWeaponSlot.get(player);
+        if (slot == null) {
+            return feedback(ctx, "武器槽能力未挂载");
+        }
+        if (!slot.isEmpty()) {
+            return feedback(ctx, "武器槽里已经有东西了，先拿出来");
+        }
+        slot.set(new ItemStack(ModItems.GREATSWORD.get()));
+        return feedback(ctx, "已把大剑放进战斗武器槽，按 Tab 进战斗");
     }
 
     private static int spawnDummies(CommandContext<CommandSourceStack> ctx, int count) throws CommandSyntaxException {

@@ -87,6 +87,8 @@ public class TrainingDummy extends PathfinderMob {
         this.hurtTime = 10;
         this.hurtDuration = 10;
         this.markHurt();
+        // 通知客户端播放受击动画（白闪层靠 hurtTime 驱动）
+        this.level().broadcastEntityEvent(this, (byte) 2);
         this.playSound(this.getHurtSound(source), this.getSoundVolume(), this.getVoicePitch());
 
         float remaining = this.getHealth() - amount;

@@ -5,13 +5,17 @@ import com.shanhai.hunt.combat.ActionType;
 import com.shanhai.hunt.combat.CombatManager;
 import com.shanhai.hunt.combat.CombatStateMachine;
 import com.shanhai.hunt.combat.CombatTuning;
+import com.shanhai.hunt.combat.CombatWeaponSlot;
 import com.shanhai.hunt.combat.ServerCombatData;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.event.AttachCapabilitiesEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.item.ItemTossEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
@@ -26,10 +30,13 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 /**
- * 服务端通用事件：tick 推进、战斗态禁止交互、闪避无敌、格挡减伤、完美格挡。
+ * 服务端通用事件：tick 推进、战斗态禁止交互、闪避无敌、格挡减伤、完美格挡、武器槽能力。
  */
 @Mod.EventBusSubscriber(modid = ShanhaiHunt.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class CommonEvents {
+
+    private static final ResourceLocation WEAPON_SLOT_ID =
+            new ResourceLocation(ShanhaiHunt.MODID, "combat_weapon");
 
     private CommonEvents() {
     }
@@ -38,6 +45,32 @@ public final class CommonEvents {
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END && event.getServer() != null) {
             CombatManager.tickServer(event.getServer());
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 战斗武器槽：能力挂载 / 死亡保留 / 重生复制 / 同步
+    // ------------------------------------------------------------------
+
+    @SubscribeEvent
+    public static void onAttachCapabilities(AttachCapabilitiesEvent<Entity> event) {
+        if (event.getObject() instanceof Player player) {
+            event.addCapability(WEAPON_SLOT_ID, new CombatWeaponSlot.Provider(player));
+        }
+    }
+
+    @SubscribeEvent
+    public static void onStartTracking(PlayerEvent.StartTracking event) {
+        if (event.getTarget() instanceof ServerPlayer target && event.getEntity() instanceof ServerPlayer viewer) {
+            CombatWeaponSlot.syncTo(target, viewer);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            CombatWeaponSlot.sync(player);
+            CombatManager.onLogin(player);
         }
     }
 
@@ -109,7 +142,7 @@ public final class CommonEvents {
     }
 
     // ------------------------------------------------------------------
-    // 闪避无敌 / 格挡 / 完美格挡
+    // 闪避无敌 / 肩撞霸体 / 格挡 / 完美格挡
     // ------------------------------------------------------------------
 
     @SubscribeEvent
@@ -143,20 +176,24 @@ public final class CommonEvents {
         CombatStateMachine machine = data.machine;
         int now = (int) player.serverLevel().getGameTime();
 
+        // 肩撞霸体：减伤但照常吃伤害（不打断动作）
+        if (machine.isHyperArmor(now)) {
+            event.setAmount(event.getAmount() * (1.0F - CombatTuning.IRON_BODY_DAMAGE_REDUCTION));
+            CombatManager.sync(player, data, now, true);
+            return;
+        }
+
         if (machine.action != ActionType.BLOCK) {
             return;
         }
 
-        // 完美格挡：举盾 6 tick 内命中
+        // 完美格挡：举盾 6 tick 内命中 → 完全免疫 + 反震 + hitstop
         if (machine.isParryWindow(now)) {
             event.setCanceled(true);
             machine.spend(now, CombatTuning.PARRY_STAMINA_COST);
-            player.level().playSound(null, player.blockPosition(), SoundEvents.SHIELD_BLOCK, SoundSource.PLAYERS,
-                    1.0F, 1.6F);
-            if (event.getSource().getDirectEntity() instanceof LivingEntity attacker) {
-                attacker.knockback(0.6D, player.getX() - attacker.getX(), player.getZ() - attacker.getZ());
-            }
-            CombatManager.sync(player, data, now, true);
+            LivingEntity attacker = event.getSource().getDirectEntity() instanceof LivingEntity living
+                    ? living : null;
+            CombatManager.parryFeedback(player, attacker);
             return;
         }
 
@@ -169,6 +206,8 @@ public final class CommonEvents {
             machine.guardBreak(now);
             event.setAmount(amount * CombatTuning.GUARD_BREAK_DAMAGE_MULTIPLIER);
             player.displayClientMessage(Component.translatable("message.shanhai.combat.guard_break"), true);
+            player.level().playSound(null, player.blockPosition(), SoundEvents.SHIELD_BREAK,
+                    SoundSource.PLAYERS, 1.0F, 0.9F);
         }
         CombatManager.sync(player, data, now, true);
     }
@@ -187,6 +226,7 @@ public final class CommonEvents {
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            CombatManager.ensureStowed(player);
             CombatManager.forget(player);
         }
     }
@@ -194,6 +234,8 @@ public final class CommonEvents {
     @SubscribeEvent
     public static void onDeath(LivingDeathEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            // 先收刀，武器落回槽里，死亡不掉落
+            CombatManager.ensureStowed(player);
             ServerCombatData data = CombatManager.dataIfPresent(player);
             if (data != null) {
                 data.machine.reset((int) player.serverLevel().getGameTime());
@@ -204,11 +246,19 @@ public final class CommonEvents {
 
     @SubscribeEvent
     public static void onClone(PlayerEvent.Clone event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
-            ServerCombatData data = CombatManager.dataIfPresent(player);
-            if (data != null) {
-                data.machine.reset((int) player.serverLevel().getGameTime());
-            }
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        // 死亡/跨维度：把武器槽内容复制到新实体，死亡不掉落
+        CombatWeaponSlot oldSlot = CombatWeaponSlot.get(event.getOriginal());
+        CombatWeaponSlot newSlot = CombatWeaponSlot.get(player);
+        if (oldSlot != null && newSlot != null) {
+            newSlot.set(oldSlot.get());
+        }
+        ServerCombatData data = CombatManager.dataIfPresent(player);
+        if (data != null) {
+            data.savedMainHand = net.minecraft.world.item.ItemStack.EMPTY;
+            data.machine.reset((int) player.serverLevel().getGameTime());
         }
     }
 

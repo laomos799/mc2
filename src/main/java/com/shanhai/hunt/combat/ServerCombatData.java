@@ -1,7 +1,6 @@
 package com.shanhai.hunt.combat;
 
-import com.shanhai.hunt.combat.ActionType;
-import com.shanhai.hunt.combat.CombatMode;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * 服务端每个玩家的战斗数据（权威）。
@@ -9,10 +8,14 @@ import com.shanhai.hunt.combat.CombatMode;
 public class ServerCombatData {
     public final CombatStateMachine machine = new CombatStateMachine();
 
+    /** 拔刀前主手的东西，收刀时原样还回去 */
+    public ItemStack savedMainHand = ItemStack.EMPTY;
+
     public CombatMode lastSyncMode = CombatMode.EXPLORE;
     public ActionType lastSyncAction = ActionType.NONE;
     public int lastSyncActionStart = -1;
     public int lastSyncSeq = -1;
+    public float lastSyncFacing = Float.NaN;
     public int syncCooldown;
     public int lockCheckCooldown;
 }
