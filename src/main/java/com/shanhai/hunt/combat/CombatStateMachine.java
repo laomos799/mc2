@@ -266,11 +266,12 @@ public class CombatStateMachine {
     // 其它动作
     // ------------------------------------------------------------------
 
-    public boolean requestHeavy(int now) {
+    /** 右键：非蓄力 = 旋转劈；蓄力中 = 肩撞（见 {@link #tackleCancel}，由调用方分流） */
+    public boolean requestSpin(int now) {
         if (action == ActionType.CHARGE) {
             return tackleCancel(now);
         }
-        return requestAttack(ActionType.HEAVY, now);
+        return requestAttack(ActionType.SPIN_SLASH, now);
     }
 
     private boolean requestAttack(ActionType next, int now) {
@@ -282,7 +283,7 @@ public class CombatStateMachine {
             return reject("attack:no-move");
         }
         if (!canStartAttack(now)) {
-            buffer(next == ActionType.HEAVY ? InputAction.HEAVY : InputAction.CHARGE, now);
+            buffer(next == ActionType.SPIN_SLASH ? InputAction.SPIN : InputAction.CHARGE, now);
             return reject("attack:busy=" + action);
         }
         if (stamina < move.stamina()) {
@@ -314,13 +315,13 @@ public class CombatStateMachine {
         }
         if (from == ActionType.NONE || from == ActionType.BLOCK || from == ActionType.DRAW
                 || from == ActionType.STOW) {
-            return to == ActionType.HEAVY || to == ActionType.CHARGE || to == ActionType.IRON_BODY;
+            return to == ActionType.SPIN_SLASH || to == ActionType.CHARGE || to == ActionType.IRON_BODY;
         }
         return switch (from) {
-            case HEAVY -> to == ActionType.CHARGE || to == ActionType.IRON_BODY;
-            case CHARGED_SLASH -> to == ActionType.HEAVY || to == ActionType.CHARGE
+            case SPIN_SLASH -> to == ActionType.CHARGE || to == ActionType.IRON_BODY;
+            case CHARGED_SLASH -> to == ActionType.SPIN_SLASH || to == ActionType.CHARGE
                     || to == ActionType.IRON_BODY;
-            case IRON_BODY -> to == ActionType.CHARGE || to == ActionType.HEAVY
+            case IRON_BODY -> to == ActionType.CHARGE || to == ActionType.SPIN_SLASH
                     || to == ActionType.CHARGED_SLASH;
             default -> false;
         };
@@ -466,7 +467,7 @@ public class CombatStateMachine {
         boolean done;
         try {
             done = switch (input) {
-                case HEAVY -> requestHeavy(now);
+                case SPIN -> requestSpin(now);
                 case CHARGE -> startCharge(now);
                 case IRON_BODY -> requestIronBody(now);
                 case DODGE -> requestDodge(now);
@@ -624,7 +625,7 @@ public class CombatStateMachine {
             case NONE -> "—";
             case DRAW -> "拔刀";
             case STOW -> "收刀";
-            case HEAVY -> "重击";
+            case SPIN_SLASH -> "旋转劈";
             case CHARGED_SLASH -> "蓄力斩";
             case IRON_BODY -> "肩撞";
             case CHARGE -> "蓄力";

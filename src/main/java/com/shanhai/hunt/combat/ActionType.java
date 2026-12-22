@@ -14,8 +14,8 @@ public enum ActionType {
     /** 切回非战斗时收刀 */
     STOW,
 
-    /** 右键重击 */
-    HEAVY,
+    /** 右键旋转劈：360° 横扫，命中全周 */
+    SPIN_SLASH,
     /** 左键按住蓄力、松手释放的蓄力斩 */
     CHARGED_SLASH,
     /** 蓄力中右键 / 重击后摇接：肩撞 */
@@ -29,7 +29,7 @@ public enum ActionType {
 
     /** 是否有命中判定时间轴 */
     public boolean isAttack() {
-        return this == HEAVY || this == CHARGED_SLASH || this == IRON_BODY;
+        return this == SPIN_SLASH || this == CHARGED_SLASH || this == IRON_BODY;
     }
 
     public boolean isTimed() {

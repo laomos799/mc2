@@ -5,8 +5,8 @@ package com.shanhai.hunt.combat;
  */
 public enum InputAction {
     TOGGLE_MODE,
-    /** 右键重击（非蓄力时） */
-    HEAVY,
+    /** 右键旋转劈（非蓄力时） */
+    SPIN,
     /** 左键按下：开始蓄力 */
     CHARGE,
     /** 左键松开：释放蓄力斩 */
