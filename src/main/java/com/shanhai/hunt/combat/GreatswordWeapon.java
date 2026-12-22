@@ -19,22 +19,15 @@ public final class GreatswordWeapon implements ICombatWeapon {
 
     static {
         //            前摇 判定 后摇 可取消起点 伤害 耐力 击退 触及 扇形角 突进
-        // 三段轻击：第 3 段是终结技，伤害与后摇都更大
-        MOVES.put(ActionType.LIGHT_1, new CombatMove(5, 3, 9, 8, 6.0F, 8.0F, 0.20F, 2.8D, 80.0D, 0.0F));
-        MOVES.put(ActionType.LIGHT_2, new CombatMove(5, 3, 11, 9, 7.0F, 9.0F, 0.25F, 2.8D, 80.0D, 0.0F));
-        MOVES.put(ActionType.LIGHT_3, new CombatMove(8, 4, 16, 12, 12.0F, 14.0F, 0.60F, 3.0D, 90.0D, 0.0F));
+        // 0.2.2：没有轻击。左键=蓄力斩，右键=重击/肩撞。
+        // 触及与扇形都比模型（3 格）略大，保证「看得见的刃」能打到。
+        MOVES.put(ActionType.HEAVY, new CombatMove(12, 4, 18, 15, 15.0F, 18.0F, 0.50F, 4.2D, 100.0D, 0.0F));
 
-        // 右键重击：慢、远、击退大
-        MOVES.put(ActionType.HEAVY, new CombatMove(12, 4, 18, 15, 15.0F, 18.0F, 0.50F, 3.2D, 60.0D, 0.0F));
+        // 蓄力斩：伤害按蓄力等级另算，释放时再扣耐力；扇形 130° 覆盖横扫
+        MOVES.put(ActionType.CHARGED_SLASH, new CombatMove(6, 4, 20, 12, 0.0F, 0.0F, 0.85F, 4.6D, 130.0D, 0.0F));
 
-        // 蓄力斩：伤害按蓄力等级另算，释放时再扣耐力
-        MOVES.put(ActionType.CHARGED_SLASH, new CombatMove(6, 4, 20, 12, 0.0F, 0.0F, 0.85F, 3.4D, 90.0D, 0.0F));
-
-        // 斩上：前摇短，击退偏上挑，用于起手
-        MOVES.put(ActionType.UP_SLASH, new CombatMove(7, 3, 15, 10, 10.0F, 12.0F, 0.35F, 3.0D, 70.0D, 0.0F));
-
-        // 肩撞：短前摇 + 突进 + 霸体，蓄力中的解围与贴脸手段；后摇可接蓄力斩/轻击
-        MOVES.put(ActionType.IRON_BODY, new CombatMove(4, 3, 12, 8, 9.0F, 10.0F, 1.20F, 2.4D, 70.0D,
+        // 肩撞：短前摇 + 突进，蓄力中的解围与贴脸手段；后摇可接蓄力/重击
+        MOVES.put(ActionType.IRON_BODY, new CombatMove(4, 3, 12, 8, 9.0F, 10.0F, 1.20F, 3.6D, 90.0D,
                 CombatTuning.IRON_BODY_DASH_POWER));
 
         // 非攻击动作
@@ -79,6 +72,7 @@ public final class GreatswordWeapon implements ICombatWeapon {
 
     @Override
     public double reach() {
-        return 3.4D;
+        // 模型 3 格 + 判定 4 格：视觉与命中大致对齐（扇形在招式表里另调）
+        return 4.0D;
     }
 }

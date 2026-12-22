@@ -56,30 +56,27 @@ public final class CombatTuning {
     /** 蓄力时是否定身（第二版要求：不能移动、不能转向，只能靠肩撞调整） */
     public static final boolean CHARGE_ROOTED = true;
 
-    // ---------- 连段 / 输入缓冲 ----------
+    // ---------- 输入缓冲 ----------
     /** 输入缓冲有效期：这段时间内的按键会在取消窗口开启时自动执行 */
     public static final int INPUT_BUFFER_TICKS = 8;
-    /** 连击计数在多久无命中后清零 */
-    public static final int COMBO_EXPIRE = 60;
-    /** HUD/命令里保留的连段路线长度 */
-    public static final int ROUTE_LENGTH = 5;
 
     // ---------- 铁山靠（肩撞） ----------
     /** 突进速度 */
     public static final float IRON_BODY_DASH_POWER = 0.92F;
     /** 突进持续 tick（从动作开始算） */
     public static final int IRON_BODY_DASH_TICKS = 6;
-    /** 霸体期间的伤害减免 */
-    public static final float IRON_BODY_DAMAGE_REDUCTION = 0.50F;
+    /**
+     * 霸体期间的伤害减免。0.2.2 按需求默认 0（不再无脑减伤），
+     * 霸体本身只负责「不被打断」，窗口 = 前摇 + 判定，见 {@link #IRON_BODY_ARMOR_TICKS}。
+     */
+    public static final float IRON_BODY_DAMAGE_REDUCTION = 0.0F;
     /** 霸体持续 tick（前摇 + 判定 + 2） */
     public static final int IRON_BODY_ARMOR_TICKS = 9;
     /** 肩撞接蓄力斩时的起始蓄力等级 */
     public static final int IRON_BODY_FOLLOWUP_CHARGE_LEVEL = 1;
 
     // ---------- 打击感：hitstop ----------
-    /** 轻击命中冻结 tick */
-    public static final int HITSTOP_LIGHT = 2;
-    /** 重击/肩撞命中冻结 tick */
+    /** 肩撞命中冻结 tick */
     public static final int HITSTOP_HEAVY = 3;
     /** 蓄力斩命中冻结 tick（按蓄力等级再加） */
     public static final int HITSTOP_CHARGED_BASE = 2;
@@ -107,9 +104,24 @@ public final class CombatTuning {
     public static final int HIT_FLASH_TICKS = 6;
     /** 每次挥砍生成的拖尾粒子数 */
     public static final int TRAIL_PARTICLES = 4;
-    /** 命中粒子数量（轻/重） */
-    public static final int HIT_PARTICLES_LIGHT = 8;
-    public static final int HIT_PARTICLES_HEAVY = 18;
+    /** 命中粒子数量（重击） */
+    public static final int HIT_PARTICLES_HEAVY = 12;
+
+    // ---------- 火光（0.2.2 新增） ----------
+    /** 命中基础火星数量（0 阶） */
+    public static final int FIRE_HIT_BASE = 6;
+    /** 每高一阶额外增加的火星数量 */
+    public static final int FIRE_HIT_PER_LEVEL = 5;
+    /** 单次命中火光粒子上限（防止多目标时掉帧） */
+    public static final int FIRE_HIT_CAP = 28;
+    /** 蓄力后摇/释放时沿剑身撒的火光拖尾数量 */
+    public static final int FIRE_RELEASE_TRAIL = 10;
+    /** 蓄力过程中每 tick 的剑身光晕粒子（按等级最多 1+level 个） */
+    public static final int FIRE_CHARGE_GLOW_PER_TICK = 1;
+    /** 剑身光晕的粒子总数上限（每 tick 全局） */
+    public static final int FIRE_CHARGE_GLOW_CAP = 4;
+    /** 剑身光晕相对剑尖的高度（格），越大越靠上 */
+    public static final double CHARGE_GLOW_HEIGHT = 2.6D;
 
     // ---------- 锁定 ----------
     public static final double LOCK_RANGE = 16.0D;

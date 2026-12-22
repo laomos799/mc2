@@ -18,4 +18,6 @@ public class ServerCombatData {
     public float lastSyncFacing = Float.NaN;
     public int syncCooldown;
     public int lockCheckCooldown;
+    /** 上一 tick 的动作，用于闪避结束后把身体/头朝向复位 */
+    public ActionType previousAction = ActionType.NONE;
 }

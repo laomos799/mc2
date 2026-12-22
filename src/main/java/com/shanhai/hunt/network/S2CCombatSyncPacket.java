@@ -15,8 +15,6 @@ public record S2CCombatSyncPacket(int entityId,
                                   int chargeStart,
                                   int chargeLevel,
                                   float stamina,
-                                  int comboStage,
-                                  int comboHits,
                                   int lockTarget,
                                   int seq,
                                   boolean invulnerable,
@@ -33,8 +31,6 @@ public record S2CCombatSyncPacket(int entityId,
         buf.writeVarInt(msg.chargeStart);
         buf.writeByte(msg.chargeLevel);
         buf.writeFloat(msg.stamina);
-        buf.writeByte(msg.comboStage);
-        buf.writeVarInt(msg.comboHits);
         buf.writeVarInt(msg.lockTarget);
         buf.writeVarInt(msg.seq);
         buf.writeBoolean(msg.invulnerable);
@@ -52,8 +48,6 @@ public record S2CCombatSyncPacket(int entityId,
                 buf.readVarInt(),
                 buf.readByte(),
                 buf.readFloat(),
-                buf.readByte(),
-                buf.readVarInt(),
                 buf.readVarInt(),
                 buf.readVarInt(),
                 buf.readBoolean(),

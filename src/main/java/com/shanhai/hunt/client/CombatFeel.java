@@ -113,11 +113,17 @@ public final class CombatFeel {
         fovKick *= 1.0F - CombatTuning.FOV_DECAY;
         lastChargeLevel = action == ActionType.CHARGE ? level : -1;
 
-        // 蓄力斩释放：FOV 冲击 + 释放音效
+        // 蓄力斩释放：FOV 冲击 + 释放音效 + 一条短火光拖尾
         if (lastAction == ActionType.CHARGE && action != ActionType.CHARGE) {
             fovKick = CombatTuning.FOV_RELEASE_KICK;
             player.level().playLocalSound(player.getX(), player.getY(), player.getZ(),
                     SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 1.0F, 0.65F, false);
+            if (action == ActionType.CHARGED_SLASH) {
+                spawnReleaseFire(player, level);
+            }
+        }
+        if (action == ActionType.CHARGE) {
+            spawnChargeGlow(player, level);
         }
         if (action == ActionType.IRON_BODY && lastAction != ActionType.IRON_BODY) {
             player.level().playLocalSound(player.getX(), player.getY(), player.getZ(),
@@ -126,6 +132,54 @@ public final class CombatFeel {
         lastAction = action;
 
         spawnTrail(player, now, action);
+    }
+
+    /**
+     * 蓄力时剑身光晕：沿剑身高度撒 FLAME，3 阶再加 END_ROD。
+     * 数量 = 1 + level，受 {@link CombatTuning#FIRE_CHARGE_GLOW_CAP} 限制。
+     */
+    private static void spawnChargeGlow(LocalPlayer player, int level) {
+        if (player.level() == null) {
+            return;
+        }
+        int count = Math.min(CombatTuning.FIRE_CHARGE_GLOW_CAP,
+                CombatTuning.FIRE_CHARGE_GLOW_PER_TICK * (1 + level));
+        float facing = ClientCombatState.MACHINE.chargeYaw;
+        Vec3 forward = direction(facing);
+        Vec3 side = new Vec3(-forward.z, 0.0D, forward.x);
+        double height = CombatTuning.CHARGE_GLOW_HEIGHT;
+        for (int i = 0; i < count; i++) {
+            double t = (i + 1.0D) / (count + 1.0D);
+            double x = player.getX() + forward.x * 0.55D + side.x * (t - 0.5D) * 0.25D;
+            double y = player.getY() + 0.4D + height * t * 0.75D;
+            double z = player.getZ() + forward.z * 0.55D + side.z * (t - 0.5D) * 0.25D;
+            player.level().addParticle(ParticleTypes.FLAME, x, y, z, 0.0D, 0.01D, 0.0D);
+            if (level >= 3) {
+                player.level().addParticle(ParticleTypes.END_ROD, x, y, z, 0.0D, 0.005D, 0.0D);
+            }
+        }
+    }
+
+    /** 蓄力斩释放：沿挥砍弧线拉一条短火光 */
+    private static void spawnReleaseFire(LocalPlayer player, int level) {
+        if (player.level() == null) {
+            return;
+        }
+        float facing = ClientCombatState.MACHINE.facingYaw;
+        Vec3 forward = direction(facing);
+        Vec3 side = new Vec3(-forward.z, 0.0D, forward.x);
+        int count = Math.min(CombatTuning.FIRE_HIT_CAP,
+                CombatTuning.FIRE_RELEASE_TRAIL + level * 4);
+        for (int i = 0; i < count; i++) {
+            double k = (i + 0.5D) / count;
+            double lateral = (k - 0.5D) * 2.6D;
+            double out = 1.6D + 1.4D * Math.sin(k * Math.PI);
+            player.level().addParticle(ParticleTypes.FLAME,
+                    player.getX() + forward.x * out + side.x * lateral,
+                    player.getY() + 1.0D + 0.4D * Math.sin(k * Math.PI),
+                    player.getZ() + forward.z * out + side.z * lateral,
+                    0.0D, 0.01D, 0.0D);
+        }
     }
 
     private static void playChargeLevel(LocalPlayer player, int level) {

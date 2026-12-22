@@ -3,6 +3,7 @@ package com.shanhai.hunt.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.shanhai.hunt.combat.ActionType;
 import com.shanhai.hunt.combat.CombatMove;
+import com.shanhai.hunt.combat.CombatTuning;
 import com.shanhai.hunt.combat.GreatswordWeapon;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
@@ -104,21 +105,8 @@ public final class PlayerPoseHandler {
                 model.body.yRot = -0.20F;
                 model.head.xRot = -0.15F;
             }
-            case LIGHT_1 -> swing(model, ActionType.LIGHT_1, phase, 1.0F);
-            case LIGHT_2 -> swing(model, ActionType.LIGHT_2, phase, -1.0F);
-            case LIGHT_3 -> swing(model, ActionType.LIGHT_3, phase, 1.0F);
             case HEAVY -> swing(model, ActionType.HEAVY, phase, -1.0F);
             case CHARGED_SLASH -> swing(model, ActionType.CHARGED_SLASH, phase, 1.0F);
-            case UP_SLASH -> {
-                CombatMove move = GreatswordWeapon.INSTANCE.move(ActionType.UP_SLASH);
-                float progress = timeline(move, phase);
-                model.rightArm.xRot = -1.25F;
-                model.rightArm.yRot = Mth.lerp(progress, -1.30F, 1.30F);
-                model.leftArm.xRot = -0.85F;
-                model.leftArm.yRot = Mth.lerp(progress, 1.05F, -0.45F);
-                model.body.yRot = Mth.lerp(progress, -0.55F, 0.55F);
-                model.head.yRot = -model.body.yRot * 0.4F;
-            }
             case IRON_BODY -> {
                 // 肩撞：压缩身体、双臂回收、整体前倾，读起来像「整个人撞出去」
                 float progress = Mth.clamp(phase / 10.0F, 0.0F, 1.0F);
@@ -132,13 +120,19 @@ public final class PlayerPoseHandler {
                 model.leftArm.zRot = 0.45F;
             }
             case DODGE -> {
-                model.body.xRot = 0.65F;
-                model.body.zRot = 0.20F;
-                model.head.xRot = 0.35F;
-                model.rightArm.xRot = -0.95F;
-                model.rightArm.zRot = -0.35F;
-                model.leftArm.xRot = -1.05F;
-                model.leftArm.zRot = 0.35F;
+                // 闪避姿势在前半段最明显，结束前按缓动回 0，避免「腰一直歪着」
+                float total = Math.max(1, CombatTuning.DODGE_TOTAL_TICKS);
+                float k = Mth.clamp(phase / total, 0.0F, 1.0F);
+                float amp = 1.0F - ease(k);
+                model.body.xRot = 0.65F * amp;
+                model.body.zRot = 0.20F * amp;
+                model.body.yRot = 0.0F;
+                model.head.xRot = 0.35F * amp;
+                model.head.yRot = 0.0F;
+                model.rightArm.xRot = -0.95F * amp;
+                model.rightArm.zRot = -0.35F * amp;
+                model.leftArm.xRot = -1.05F * amp;
+                model.leftArm.zRot = 0.35F * amp;
             }
             case BLOCK -> {
                 model.rightArm.xRot = -1.45F;
@@ -250,7 +244,7 @@ public final class PlayerPoseHandler {
                 poseStack.mulPose(com.mojang.math.Axis.XP.rotationDegrees(-18.0F * k));
                 poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(12.0F * k));
             }
-            case LIGHT_1, LIGHT_2, LIGHT_3, HEAVY, CHARGED_SLASH, IRON_BODY -> {
+            case HEAVY, CHARGED_SLASH, IRON_BODY -> {
                 CombatMove move = GreatswordWeapon.INSTANCE.move(state.action());
                 if (move != null) {
                     float k = timeline(move, phase);

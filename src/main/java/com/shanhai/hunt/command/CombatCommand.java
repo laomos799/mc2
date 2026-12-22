@@ -41,6 +41,7 @@ public final class CombatCommand {
         CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
         dispatcher.register(Commands.literal("combat")
                 .then(Commands.literal("status").executes(CombatCommand::status))
+                .then(Commands.literal("charge").executes(CombatCommand::charge))
                 .then(Commands.literal("stamina")
                         .executes(ctx -> {
                             ServerCombatData data = CombatManager.data(player(ctx));
@@ -73,10 +74,9 @@ public final class CombatCommand {
         CombatStateMachine machine = CombatManager.data(player).machine;
         int now = (int) player.serverLevel().getGameTime();
         String text = String.format(
-                "模式=%s 动作=%s 已进行=%d tick 耐力=%.1f 连段路线=%s 可接=%s 连击=%d 蓄力=%d 锁定=%s 霸体=%s",
+                "模式=%s 动作=%s 已进行=%d tick 耐力=%.1f 可接=%s 锁定=%s 霸体=%s",
                 machine.mode, CombatStateMachine.shortName(machine.action), now - machine.actionStart,
-                machine.stamina, machine.routeText(), machine.nextOptions(now), machine.comboHits,
-                machine.computeChargeLevel(now),
+                machine.stamina, machine.nextOptions(now),
                 machine.lockTarget >= 0 ? String.valueOf(machine.lockTarget) : "无",
                 machine.isHyperArmor(now) ? "是" : "否");
         feedback(ctx, text);
@@ -84,6 +84,14 @@ public final class CombatCommand {
         String slotText = slot == null ? "无能力"
                 : (slot.isEmpty() ? "空" : slot.get().getHoverName().getString() + " ×" + slot.get().getCount());
         return feedback(ctx, "武器槽=" + slotText + " 缓冲输入=" + (machine.buffered() == null ? "无" : machine.buffered().name()));
+    }
+
+    /** /combat charge：蓄力状态机排查（tick / level / held / 最近一次转移原因） */
+    private static int charge(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer player = player(ctx);
+        CombatStateMachine machine = CombatManager.data(player).machine;
+        int now = (int) player.serverLevel().getGameTime();
+        return feedback(ctx, "蓄力 " + machine.chargeText(now));
     }
 
     private static int slotStatus(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {

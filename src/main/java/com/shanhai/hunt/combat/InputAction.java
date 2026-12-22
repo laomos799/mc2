@@ -5,11 +5,15 @@ package com.shanhai.hunt.combat;
  */
 public enum InputAction {
     TOGGLE_MODE,
-    LIGHT,
+    /** 右键重击（非蓄力时） */
     HEAVY,
-    UP_SLASH,
+    /** 左键按下：开始蓄力 */
     CHARGE,
+    /** 左键松开：释放蓄力斩 */
     CHARGE_RELEASE,
+    /** 开背包 / 死亡 / 切物品等：主动取消蓄力，避免卡住 */
+    CHARGE_CANCEL,
+    /** 右键且在蓄力中：肩撞取消蓄力 */
     IRON_BODY,
     DODGE,
     BLOCK,

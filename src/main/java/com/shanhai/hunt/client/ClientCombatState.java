@@ -55,11 +55,9 @@ public final class ClientCombatState {
     private static int nextSeq;
     private static int lockedSlot = -1;
     private static int shiftPressTick = -1;
-    private static boolean chargeRequested;
     private static boolean wasAttackDown;
     private static boolean wasUseDown;
-    private static int lastAttackPress = -10000;
-    private static int lastUsePress = -10000;
+    private static ActionType lastBodyAction = ActionType.NONE;
     private static CombatMode lastSeenMode = CombatMode.EXPLORE;
     private static CameraType cameraBeforeCombat = CameraType.FIRST_PERSON;
     private static boolean cameraSaved;
@@ -114,6 +112,26 @@ public final class ClientCombatState {
         lockedSlot = slot;
     }
 
+    /**
+     * 蓄力发光的模型 predicate：0.0 / 0.33 / 0.67 / 1.0 对应 0..3 阶。
+     * 本地玩家直接读预测状态机，其他玩家读同步下来的 chargeLevel。
+     */
+    public static float chargeRatio(Entity entity) {
+        Minecraft mc = Minecraft.getInstance();
+        if (entity == null || mc.level == null) {
+            return 0.0F;
+        }
+        int now = (int) mc.level.getGameTime();
+        int level;
+        if (mc.player != null && entity.getUUID().equals(mc.player.getUUID())) {
+            level = MACHINE.computeChargeLevel(now);
+        } else {
+            PoseState state = poseState(entity);
+            level = state == null ? 0 : state.chargeLevel();
+        }
+        return level / 3.0F;
+    }
+
     public static void resetAll() {
         MACHINE.reset(0);
         MACHINE.mode = CombatMode.EXPLORE;
@@ -121,7 +139,6 @@ public final class ClientCombatState {
         PENDING.clear();
         nextSeq = 0;
         lockedSlot = -1;
-        chargeRequested = false;
         wasAttackDown = false;
         wasUseDown = false;
         shiftPressTick = -1;
@@ -159,6 +176,9 @@ public final class ClientCombatState {
         handleDash(player, now);
         if (MACHINE.mode.isCombat()) {
             ClientInputHandler.forceSelectedSlot(player);
+            if (player.getMainHandItem().isEmpty() && MACHINE.action == ActionType.CHARGE) {
+                MACHINE.cancelCharge(now, "no-weapon");
+            }
         }
         CombatFeel.tick(player, now);
     }
@@ -187,6 +207,12 @@ public final class ClientCombatState {
     private static void handleKeys(LocalPlayer player, int now) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen != null) {
+            // 开背包 / 聊天 / 死亡界面：主动取消蓄力，避免“按不出来也放不出去”
+            if (MACHINE.action == ActionType.CHARGE) {
+                request(InputAction.CHARGE_CANCEL, -1, player, now, false, 0.0F);
+            }
+            wasAttackDown = false;
+            wasUseDown = false;
             return;
         }
         if (MACHINE.mode.isCombat()) {
@@ -205,49 +231,26 @@ public final class ClientCombatState {
         boolean attack = mc.options.keyAttack.isDown();
         boolean use = mc.options.keyUse.isDown();
 
-        if (attack && !wasAttackDown) {
-            if (MACHINE.action == ActionType.CHARGE) {
-                // 蓄力中左键按住不放，继续蓄力
-            } else if (now - lastUsePress <= 3) {
-                request(InputAction.UP_SLASH, -1, player, now, false, 0.0F);
-            } else if (MACHINE.mode.isCombat()) {
-                request(InputAction.LIGHT, -1, player, now, false, 0.0F);
-            }
-            lastAttackPress = now;
+        // 左键：按下开始蓄力，松手释放。0.2.2 没有轻击。
+        if (attack && !wasAttackDown && MACHINE.mode.isCombat()) {
+            MACHINE.facingYaw = computeFacingYaw(player);
+            request(InputAction.CHARGE, -1, player, now, false, 0.0F);
         }
-        if (!attack && wasAttackDown) {
-            if (MACHINE.action == ActionType.CHARGE) {
-                MACHINE.facingYaw = MACHINE.chargeYaw;
-                request(InputAction.CHARGE_RELEASE, -1, player, now, false, 0.0F);
-            }
-            chargeRequested = false;
+        if (!attack && wasAttackDown && MACHINE.action == ActionType.CHARGE) {
+            MACHINE.facingYaw = MACHINE.chargeYaw;
+            request(InputAction.CHARGE_RELEASE, -1, player, now, false, 0.0F);
         }
 
-        if (use && !wasUseDown) {
-            if (MACHINE.mode.isCombat()) {
-                if (MACHINE.action == ActionType.CHARGE) {
-                    // 蓄力中右键 = 肩撞：可以按方向输入改朝向
-                    boolean hasMove = hasDirectionalInput(player);
-                    float moveYaw = hasMove ? computeMoveYaw(player) : MACHINE.chargeYaw;
-                    MACHINE.facingYaw = moveYaw;
-                    request(InputAction.IRON_BODY, -1, player, now, true, moveYaw);
-                } else if (now - lastAttackPress <= 3) {
-                    request(InputAction.UP_SLASH, -1, player, now, false, 0.0F);
-                } else {
-                    request(InputAction.HEAVY, -1, player, now, false, 0.0F);
-                }
-            }
-            lastUsePress = now;
-        }
-
-        // 长按左键：当前招式结束后自动转入蓄力
-        if (attack && !use && MACHINE.mode.isCombat() && !chargeRequested
-                && MACHINE.action != ActionType.CHARGE
-                && now - lastAttackPress >= 6
-                && (MACHINE.isIdle(now) || MACHINE.inCancelWindow(now))) {
-            if (machineCanCharge()) {
-                request(InputAction.CHARGE, -1, player, now, false, 0.0F);
-                chargeRequested = true;
+        // 右键：非蓄力 = 重击；蓄力中 = 肩撞（可用 WASD 改突进方向）
+        if (use && !wasUseDown && MACHINE.mode.isCombat()) {
+            if (MACHINE.action == ActionType.CHARGE) {
+                boolean hasMove = hasDirectionalInput(player);
+                float moveYaw = hasMove ? computeMoveYaw(player) : MACHINE.chargeYaw;
+                MACHINE.facingYaw = moveYaw;
+                request(InputAction.IRON_BODY, -1, player, now, true, moveYaw);
+            } else {
+                MACHINE.facingYaw = computeFacingYaw(player);
+                request(InputAction.HEAVY, -1, player, now, false, 0.0F);
             }
         }
 
@@ -304,10 +307,6 @@ public final class ClientCombatState {
 
         wasAttackDown = attack;
         wasUseDown = use;
-    }
-
-    private static boolean machineCanCharge() {
-        return MACHINE.stamina >= CombatTuning.CHARGE_ENTRY_COST;
     }
 
     /** 1–9：战斗中切换锁定目标（由 ClientEvents 的按键回调转发） */
@@ -383,11 +382,10 @@ public final class ClientCombatState {
                 ClientInputHandler.lockHotbar(player);
                 yield true;
             }
-            case LIGHT -> MACHINE.requestLight(now);
             case HEAVY -> MACHINE.requestHeavy(now);
-            case UP_SLASH -> MACHINE.requestUpSlash(now);
-            case CHARGE -> MACHINE.requestCharge(now);
-            case CHARGE_RELEASE -> MACHINE.requestChargeRelease(now);
+            case CHARGE -> MACHINE.startCharge(now);
+            case CHARGE_RELEASE -> MACHINE.releaseCharge(now);
+            case CHARGE_CANCEL -> MACHINE.cancelCharge(now, "client");
             case IRON_BODY -> MACHINE.requestIronBody(now);
             case DODGE -> MACHINE.requestDodge(now);
             case BLOCK -> MACHINE.requestBlock(now);
@@ -464,19 +462,30 @@ public final class ClientCombatState {
      * 相机（{@code yRot}）仍由鼠标自由控制。
      */
     private static void handleBodyFacing(LocalPlayer player) {
-        if (!MACHINE.mode.isCombat()) {
-            return;
-        }
         ActionType action = MACHINE.action;
-        if (!(action == ActionType.CHARGE || action == ActionType.IRON_BODY
-                || action == ActionType.DODGE || action.isAttack())) {
+        boolean dodgeNow = action == ActionType.DODGE;
+        boolean dodgeEnded = lastBodyAction == ActionType.DODGE && !dodgeNow;
+        if (!MACHINE.mode.isCombat() && !dodgeEnded) {
+            lastBodyAction = action;
             return;
         }
-        float facing = action == ActionType.CHARGE ? MACHINE.chargeYaw : MACHINE.facingYaw;
-        player.yBodyRot = facing;
-        player.yBodyRotO = facing;
-        player.yHeadRot = facing;
-        player.yHeadRotO = facing;
+        float yaw;
+        if (action == ActionType.CHARGE) {
+            yaw = MACHINE.chargeYaw;
+        } else if (dodgeNow || action == ActionType.IRON_BODY || action.isAttack()) {
+            yaw = MACHINE.facingYaw;
+        } else if (dodgeEnded) {
+            // 闪避结束：身体/头朝向复位到权威朝向，避免腰部停在闪避方向
+            yaw = MACHINE.facingYaw;
+        } else {
+            lastBodyAction = action;
+            return;
+        }
+        player.yBodyRot = yaw;
+        player.yBodyRotO = yaw;
+        player.yHeadRot = yaw;
+        player.yHeadRotO = yaw;
+        lastBodyAction = action;
     }
 
     private static boolean hasDirectionalInput(LocalPlayer player) {
@@ -545,8 +554,6 @@ public final class ClientCombatState {
 
         PENDING.removeIf(seq -> seq <= packet.seq());
         MACHINE.stamina = packet.stamina();
-        MACHINE.comboStage = packet.comboStage();
-        MACHINE.comboHits = packet.comboHits();
         MACHINE.lockTarget = packet.lockTarget();
         MACHINE.chargeLevel = packet.chargeLevel();
         MACHINE.moveYaw = packet.moveYaw();
@@ -561,6 +568,7 @@ public final class ClientCombatState {
             }
             MACHINE.facingYaw = packet.facingYaw();
             MACHINE.hitDone = true;
+            MACHINE.chargeHeld = MACHINE.action == ActionType.CHARGE;
             MACHINE.seq = Math.max(MACHINE.seq, packet.seq());
         }
         if (packet.mode() == CombatMode.EXPLORE && MACHINE.mode.isCombat() && PENDING.isEmpty()) {

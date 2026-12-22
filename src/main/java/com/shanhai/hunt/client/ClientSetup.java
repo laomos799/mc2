@@ -30,6 +30,13 @@ public final class ClientSetup {
 
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
-        event.enqueueWork(ClientInputHandler::bootstrap);
+        event.enqueueWork(() -> {
+            ClientInputHandler.bootstrap();
+            // 蓄力发光：0/1/2/3 阶切四套模型（predicate 由客户端 charge level 直接驱动）
+            net.minecraft.client.renderer.item.ItemProperties.register(
+                    com.shanhai.hunt.registry.ModItems.GREATSWORD.get(),
+                    new net.minecraft.resources.ResourceLocation(ShanhaiHunt.MODID, "charge"),
+                    (stack, level, entity, seed) -> ClientCombatState.chargeRatio(entity));
+        });
     }
 }

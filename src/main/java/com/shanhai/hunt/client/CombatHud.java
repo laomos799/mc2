@@ -49,11 +49,9 @@ public final class CombatHud {
         int staminaColor = ratio > 0.5F ? 0xFF6FD66F : ratio > 0.2F ? 0xFFE0C040 : 0xFFE05050;
         graphics.fill(barX, barY, barX + (int) (barWidth * ratio), barY + barHeight, staminaColor);
 
-        // ---------- 连段路线 + 可接招式 ----------
-        Component route = Component.translatable("hud.shanhai.route", machine.routeText());
-        graphics.drawString(font, route, width / 2 - 120, height - 58, 0xFFE8E8E8, true);
+        // ---------- 可接 / 下一步 ----------
         Component next = Component.translatable("hud.shanhai.next", machine.nextOptions(now));
-        graphics.drawString(font, next, width / 2 - 120, height - 47, 0xFFAFAFAF, true);
+        graphics.drawString(font, next, width / 2 - 120, height - 58, 0xFFAFAFAF, true);
 
         // ---------- 输入缓冲 ----------
         if (machine.hasBuffered(now)) {
@@ -65,32 +63,33 @@ public final class CombatHud {
         // ---------- 蓄力 ----------
         if (machine.action == ActionType.CHARGE) {
             int level = machine.computeChargeLevel(now);
+            int ticks = machine.chargeTicks(now);
             int chargeBarWidth = 80;
             int chargeBarX = width / 2 - chargeBarWidth / 2;
             int chargeBarY = height / 2 + 14;
             graphics.fill(chargeBarX - 1, chargeBarY - 1, chargeBarX + chargeBarWidth + 1, chargeBarY + 7, 0x90101010);
             float progress;
             if (level <= 0) {
-                progress = machine.chargeTicks(now) / (float) CombatTuning.CHARGE_LEVEL_1;
+                progress = ticks / (float) CombatTuning.CHARGE_LEVEL_1;
             } else if (level == 1) {
-                progress = machine.chargeTicks(now) / (float) CombatTuning.CHARGE_LEVEL_2;
+                progress = (ticks - CombatTuning.CHARGE_LEVEL_1)
+                        / (float) (CombatTuning.CHARGE_LEVEL_2 - CombatTuning.CHARGE_LEVEL_1);
             } else if (level == 2) {
-                progress = machine.chargeTicks(now) / (float) CombatTuning.CHARGE_LEVEL_3;
+                progress = (ticks - CombatTuning.CHARGE_LEVEL_2)
+                        / (float) (CombatTuning.CHARGE_LEVEL_3 - CombatTuning.CHARGE_LEVEL_2);
             } else {
-                progress = 1.0F;
+                progress = ticks / (float) CombatTuning.CHARGE_MAX;
             }
             progress = Mth.clamp(progress, 0.0F, 1.0F);
             int chargeColor = switch (level) {
-                case 3 -> 0xFFFF9A2E;
+                case 3 -> 0xFFFF7A18;
                 case 2 -> 0xFFFFD24A;
                 case 1 -> 0xFF9BD7FF;
                 default -> 0xFF7A7A7A;
             };
             graphics.fill(chargeBarX, chargeBarY, chargeBarX + (int) (chargeBarWidth * progress), chargeBarY + 6,
                     chargeColor);
-            Component levelText = level > 0
-                    ? Component.translatable("hud.shanhai.charge.level", level)
-                    : Component.translatable("hud.shanhai.charge.none");
+            Component levelText = Component.translatable("hud.shanhai.charge.detail", level, ticks);
             graphics.drawString(font, levelText, chargeBarX, chargeBarY - 11, 0xFFFFFFFF, true);
             graphics.drawString(font, Component.translatable("hud.shanhai.charge.rooted"),
                     chargeBarX, chargeBarY + 9, 0xFFC0C0C0, true);
@@ -107,8 +106,8 @@ public final class CombatHud {
         graphics.drawString(font, Component.translatable(actionKey), 6, 6, 0xFFE8E8E8, true);
         graphics.drawString(font, Component.translatable("hud.shanhai.stamina", (int) machine.stamina),
                 6, 17, 0xFFB0B0B0, true);
-        graphics.drawString(font, Component.translatable("hud.shanhai.combo.chain", machine.routeText()),
-                6, 28, 0xFF9BD7FF, true);
+        graphics.drawString(font, Component.translatable("hud.shanhai.transition", machine.lastTransition),
+                6, 28, 0xFF7F7F7F, true);
 
         if (machine.isHyperArmor(now)) {
             graphics.drawString(font, Component.translatable("hud.shanhai.hyper_armor"),

@@ -87,12 +87,13 @@ public final class CombatManager {
             machine.weapon = weapon;
         }
 
-        if (machine.action == ActionType.CHARGE && machine.chargeTicks(now) >= CombatTuning.CHARGE_MAX) {
-            machine.requestChargeRelease(now);
+        if (machine.action == ActionType.CHARGE && !machine.chargeHeld) {
+            // 兜底：客户端丢了松手包（关窗口/断线）时不至于永久卡在蓄力
+            machine.cancelCharge(now, "held=false");
         }
-
         resolveHit(player, data, now);
         machine.update(now);
+        applyBodyFacing(player, data, now);
 
         if (--data.lockCheckCooldown <= 0) {
             data.lockCheckCooldown = CombatTuning.LOCK_CHECK_INTERVAL;
@@ -125,11 +126,10 @@ public final class CombatManager {
 
         switch (packet.action()) {
             case TOGGLE_MODE -> toggleMode(player, data);
-            case LIGHT -> machine.requestLight(now);
             case HEAVY -> machine.requestHeavy(now);
-            case UP_SLASH -> machine.requestUpSlash(now);
-            case CHARGE -> machine.requestCharge(now);
-            case CHARGE_RELEASE -> machine.requestChargeRelease(now);
+            case CHARGE -> machine.startCharge(now);
+            case CHARGE_RELEASE -> machine.releaseCharge(now);
+            case CHARGE_CANCEL -> machine.cancelCharge(now, "client");
             case IRON_BODY -> machine.requestIronBody(now);
             case DODGE -> machine.requestDodge(now);
             case BLOCK -> machine.requestBlock(now);
@@ -137,6 +137,7 @@ public final class CombatManager {
             case LOCK_TOGGLE -> toggleLock(player, machine, -1);
             case LOCK_INDEX -> toggleLock(player, machine, packet.targetIndex());
             case CANCEL -> {
+                machine.cancelCharge(now, "cancel");
                 machine.action = ActionType.NONE;
                 machine.hitDone = true;
             }
@@ -192,6 +193,34 @@ public final class CombatManager {
         if (packet.action() == InputAction.DODGE) {
             machine.moveYaw = packet.hasMove() ? packet.moveYaw() : machine.facingYaw + 180.0F;
         }
+    }
+
+    /**
+     * 服务端身体/头朝向：与客户端表现保持一致。
+     *
+     * <p>0.2.2 修「闪避腰错位」：闪避期间身体锁在 facingYaw，闪避结束的那一 tick
+     * 再把 body/head 复位到 facingYaw，避免原版 aiStep 按移动方向把腰拧过去。</p>
+     */
+    private static void applyBodyFacing(ServerPlayer player, ServerCombatData data, int now) {
+        CombatStateMachine machine = data.machine;
+        ActionType action = machine.action;
+        boolean wasDodge = data.previousAction == ActionType.DODGE;
+        data.previousAction = action;
+
+        float yaw;
+        if (action == ActionType.CHARGE) {
+            yaw = machine.chargeYaw;
+        } else if (action == ActionType.IRON_BODY || action == ActionType.DODGE || action.isAttack()) {
+            yaw = machine.facingYaw;
+        } else if (wasDodge) {
+            yaw = machine.facingYaw;
+        } else {
+            return;
+        }
+        player.setYBodyRot(yaw);
+        player.yBodyRotO = yaw;
+        player.setYHeadRot(yaw);
+        player.yHeadRotO = yaw;
     }
 
     public static void toggleMode(ServerPlayer player, ServerCombatData data) {
@@ -325,10 +354,9 @@ public final class CombatManager {
             heavy = true;
         }
 
-        int hitstop = heavy ? CombatTuning.HITSTOP_HEAVY : CombatTuning.HITSTOP_LIGHT;
-        if (machine.action == ActionType.CHARGED_SLASH) {
-            hitstop = CombatTuning.HITSTOP_CHARGED_BASE + chargeLevel;
-        }
+        int hitstop = machine.action == ActionType.CHARGED_SLASH
+                ? CombatTuning.HITSTOP_CHARGED_BASE + chargeLevel
+                : CombatTuning.HITSTOP_HEAVY;
 
         Vec3 eye = player.getEyePosition();
         // 判定方向用权威朝向，不用 getLookAngle()：蓄力定身 / 肩撞改朝向时才能对上
@@ -363,17 +391,7 @@ public final class CombatManager {
                 continue;
             }
             target.knockback(move.knockback(), look.x, look.z);
-            if (machine.action == ActionType.UP_SLASH) {
-                target.setDeltaMovement(target.getDeltaMovement().add(0.0D, 0.32D, 0.0D));
-                target.hurtMarked = true;
-            }
             spawnHitFeedback(player, target, damage, heavy, chargeLevel, hitstop);
-        }
-
-        if (!hits.isEmpty()) {
-            machine.comboHits += hits.size();
-            machine.comboExpire = now + CombatTuning.COMBO_EXPIRE;
-            player.resetAttackStrengthTicker();
         }
 
         // 挥击风声：每次判定都放，命中的撞击声在 spawnHitFeedback 里分层播
@@ -394,8 +412,17 @@ public final class CombatManager {
 
         if (player.level() instanceof ServerLevel serverLevel) {
             serverLevel.sendParticles(ParticleTypes.SWEEP_ATTACK, x, y, z, 2, 0.3D, 0.2D, 0.3D, 0.0D);
-            int count = heavy ? CombatTuning.HIT_PARTICLES_HEAVY : CombatTuning.HIT_PARTICLES_LIGHT;
-            serverLevel.sendParticles(ParticleTypes.CRIT, x, y, z, count, 0.25D, 0.25D, 0.25D, 0.2D);
+            // 火光：阶数越高越多，但总数有上限（避免多目标时掉帧）
+            int fire = Math.min(CombatTuning.FIRE_HIT_CAP,
+                    CombatTuning.FIRE_HIT_BASE + chargeLevel * CombatTuning.FIRE_HIT_PER_LEVEL);
+            serverLevel.sendParticles(ParticleTypes.FLAME, x, y, z, fire,
+                    0.28D, 0.24D, 0.28D, 0.045D);
+            serverLevel.sendParticles(ParticleTypes.LAVA, x, y - 0.1D, z,
+                    Math.max(1, fire / 4), 0.2D, 0.1D, 0.2D, 0.0D);
+            serverLevel.sendParticles(ParticleTypes.CRIT, x, y, z, fire,
+                    0.25D, 0.25D, 0.25D, 0.2D);
+            serverLevel.sendParticles(ParticleTypes.ELECTRIC_SPARK, x, y, z,
+                    Math.max(2, fire / 3), 0.2D, 0.2D, 0.2D, 0.08D);
             if (chargeLevel >= 2) {
                 serverLevel.sendParticles(ParticleTypes.END_ROD, x, y, z, 8, 0.2D, 0.2D, 0.2D, 0.05D);
             }
