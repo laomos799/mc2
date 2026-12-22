@@ -3,13 +3,12 @@
   "minVersion": "0.8",
   "package": "com.shanhai.hunt.mixin",
   "compatibilityLevel": "JAVA_17",
+  "refmap": "shanhai.refmap.json",
   "mixins": [
-    "InventoryMenuMixin",
-    "InventoryMenuSrgMixin"
+    "InventoryMenuMixin"
   ],
   "client": [
-    "HumanoidModelMixin",
-    "HumanoidModelSrgMixin"
+    "HumanoidModelMixin"
   ],
   "injectors": {
     "defaultRequire": 1

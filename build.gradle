@@ -1,3 +1,13 @@
+buildscript {
+    repositories {
+        maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'org.spongepowered:mixingradle:0.7.38'
+    }
+}
+
 plugins {
     id 'eclipse'
     id 'idea'
@@ -55,6 +65,14 @@ sourceSets.main.resources {
     srcDir 'src/generated/resources'
 }
 
+// Mixin：生成 refmap、把 MixinConfigs 写进 jar manifest、并让 runClient/runServer 也加载配置
+apply plugin: 'org.spongepowered.mixin'
+
+mixin {
+    add sourceSets.main, 'shanhai.refmap.json'
+    config 'shanhai.mixins.json'
+}
+
 repositories {
     mavenCentral()
     maven {
@@ -68,6 +86,7 @@ dependencies {
 
     // 仅用于编译期校验 Mixin 注解；运行时由 Forge 自带的 Mixin 提供
     compileOnly 'org.spongepowered:mixin:0.8.5'
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 }
 
 tasks.named('processResources', ProcessResources).configure {
@@ -99,7 +118,9 @@ tasks.named('jar', Jar).configure {
                 'Specification-Version'   : '1',
                 'Implementation-Title'    : project.name,
                 'Implementation-Version'  : project.jar.archiveVersion,
-                'Implementation-Vendor'   : mod_authors
+                'Implementation-Vendor'   : mod_authors,
+                // 0.2.0 漏了这个属性，导致 mixins.json 从未被加载（武器槽 / 姿势全部没生效）
+                'MixinConfigs'            : 'shanhai.mixins.json'
         ])
     }
 }

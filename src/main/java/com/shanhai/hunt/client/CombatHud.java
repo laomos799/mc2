@@ -121,18 +121,16 @@ public final class CombatHud {
     }
 
     /**
-     * 快捷栏左侧的专用武器槽：战斗中武器在主手，这里显示同一把武器，
-     * 并把快捷栏里那一格盖住，视觉上「武器只在专用槽里」。
+     * 快捷栏左侧的专用武器槽：战斗中武器在主手，这里显示同一把武器。
+     *
+     * <p>注意：主手物品仍会被原版快捷栏画在选中格里（物品是批量提交、flush 也盖不住），
+     * 所以战斗中会同时看到快捷栏选中格和这个专用槽各有一个图标。这是已知的观感问题，
+     * 留到后续版本用自定义快捷栏渲染解决。</p>
      */
     private static void renderWeaponSlot(GuiGraphics graphics, LocalPlayer player, int width, int height) {
         ItemStack stack = player.getMainHandItem();
         int hotbarX = width / 2 - 91;
         int hotbarY = height - 22;
-
-        // 盖住当前选中的快捷栏物品（武器已经"移"到专用槽）
-        int selected = player.getInventory().selected;
-        graphics.fill(hotbarX + 3 + selected * 20, hotbarY + 3,
-                hotbarX + 19 + selected * 20, hotbarY + 19, 0xFF2B2B2B);
 
         int slotX = hotbarX - 51;
         int slotY = hotbarY + 3;

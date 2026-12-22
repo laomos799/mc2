@@ -220,6 +220,18 @@ public final class CommonEvents {
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             CombatManager.onLogin(player);
+            // 实测自检：服务端背包菜单里真的多了战斗武器槽（原版 46 个 + 本模组 1 个）。
+            int expected = com.shanhai.hunt.inventory.CombatSlotLayout.SLOT_INDEX + 1;
+            int actual = player.inventoryMenu.slots.size();
+            if (actual == expected
+                    && player.inventoryMenu.slots.get(com.shanhai.hunt.inventory.CombatSlotLayout.SLOT_INDEX)
+                    instanceof com.shanhai.hunt.inventory.CombatWeaponItemSlot) {
+                ShanhaiHunt.LOGGER.info("[山海猎录] 背包菜单槽位自检通过：{} 个（战斗武器槽下标 {}）",
+                        actual, com.shanhai.hunt.inventory.CombatSlotLayout.SLOT_INDEX);
+            } else {
+                ShanhaiHunt.LOGGER.error("[山海猎录] 背包菜单槽位自检失败：{} 个（期望 {}）",
+                        actual, expected);
+            }
         }
     }
 
@@ -259,6 +271,20 @@ public final class CommonEvents {
         if (data != null) {
             data.savedMainHand = net.minecraft.world.item.ItemStack.EMPTY;
             data.machine.reset((int) player.serverLevel().getGameTime());
+        }
+    }
+
+    @SubscribeEvent
+    public static void onServerStarted(net.minecraftforge.event.server.ServerStartedEvent event) {
+        // 启动自检：背包菜单是否被 Mixin 织入、槽位数量是否是 46 + 1。
+        // 放在服务器启动后（类加载与 mixin 应用都已完成），避免在 commonSetup 阶段提前加载类。
+        boolean woven = com.shanhai.hunt.inventory.CombatSlotMarker.class
+                .isAssignableFrom(net.minecraft.world.inventory.InventoryMenu.class);
+        if (woven) {
+            ShanhaiHunt.LOGGER.info("[山海猎录] 战斗武器槽 Mixin 已生效，槽位下标 {}",
+                    com.shanhai.hunt.inventory.CombatSlotLayout.SLOT_INDEX);
+        } else {
+            ShanhaiHunt.LOGGER.error("[山海猎录] 战斗武器槽 Mixin 未生效：检查 jar manifest 的 MixinConfigs / shanhai.mixins.json");
         }
     }
 

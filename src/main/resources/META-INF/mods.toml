@@ -9,6 +9,10 @@ displayName="${mod_name}"
 authors="${mod_authors}"
 description='''${mod_description}'''
 
+# 注册 Mixin 配置：否则 shanhai.mixins.json 不会被加载（战斗武器槽 / 第三人称姿势都会失效）
+[[mixins]]
+config="shanhai.mixins.json"
+
 [[dependencies.${mod_id}]]
     modId="forge"
     mandatory=true

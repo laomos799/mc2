@@ -37,16 +37,6 @@ public class ShanhaiHunt {
     }
 
     private void commonSetup(FMLCommonSetupEvent event) {
-        event.enqueueWork(() -> {
-            WeaponRegistry.register(ModItems.GREATSWORD.get(), GreatswordWeapon.INSTANCE);
-            // 提前加载背包菜单类：让武器槽 Mixin 在启动阶段就完成注入，
-            // 注入失败会立刻在日志里暴露，而不是等玩家打开背包才崩。
-            try {
-                Class<?> menu = Class.forName("net.minecraft.world.inventory.InventoryMenu");
-                LOGGER.info("[山海猎录] 背包菜单已加载（战斗武器槽 Mixin 检查点）: {}", menu.getName());
-            } catch (Throwable throwable) {
-                LOGGER.error("[山海猎录] 背包菜单加载失败，战斗武器槽 Mixin 可能未生效", throwable);
-            }
-        });
+        event.enqueueWork(() -> WeaponRegistry.register(ModItems.GREATSWORD.get(), GreatswordWeapon.INSTANCE));
     }
 }

@@ -6,37 +6,147 @@
 - 平台：Minecraft 1.20.1 + Forge 47.4.x（本工程锁定 `47.4.32`）
 - 构建：JDK 17 + ForgeGradle 6.0.24 + Gradle 8.1.1（官方映射 official）
 - 模组 ID：`shanhai`，包名 `com.shanhai.hunt`
-- 版本：`0.2.0`，分支 `feat/forge-combat`（未推送、未动 main）
+- 版本：`0.2.1`，分支 `feat/forge-combat`（未推送、未动 main）
 
 第二版针对第一版的六条反馈逐条重做：**大剑模型、肩撞与连段、闪避朝向、战斗武器栏、蓄力定身、打击感**。
 第一版已有的双模式、玩家列表迁 P、战斗禁交互、默认第三人称、F5 手动切、收刀恢复视角全部保留。
+
+0.2.1 修掉 0.2.0 实测暴露的两个阻塞问题（大剑紫黑、背包没有武器槽），详见第 0 节。
 
 > 仓库里原有的网易版 `behavior_packs/` / `resource_packs/` 在本分支基点上不存在，因此没有 `legacy/` 旧骨架；
 > 本分支是纯 Forge MDK 结构。
 
 ---
 
+## 0. 0.2.1 修了什么（实测用户反馈的两个阻塞问题）
+
+### 0.1 大剑显示为紫黑 missing model
+
+**根因不是贴图，是模型 JSON 越界。** 原版 `BlockElement.Deserializer` 把每个立方体的
+`from` / `to` 限定在 **-16..32**，0.2.0 的剑尖写成了：
+
+```json
+{ "from": [1.6, 24.0, 0.4], "to": [2.0, 32.5, 0.8] }
+```
+
+`to.y = 32.5` 超上限，原版解析直接抛
+`JsonParseException: 'to' specifier exceeds the allowed boundaries: (2.0, 32.5, 0.8)`，
+整个模型作废 → 物品栏和手持都退化成紫黑 missing model。用原版
+`BlockModel.fromString()` 离线复现并验证，改成 `32.0` 后：
+
+```
+OK elements=6
+guiLight=FRONT
+textures={ blade=shanhai:item/greatsword_blade, particle=shanhai:item/greatsword_blade,
+           dark=shanhai:item/greatsword_dark, grip=shanhai:item/greatsword_grip }
+```
+
+**模型与贴图路径对照（全部在 jar 内，namespace 均为 `shanhai`）：**
+
+| 用途 | 资源路径（jar 内） | 模型里的引用键 |
+| --- | --- | --- |
+| 模型 | `assets/shanhai/models/item/greatsword.json` | 物品 `shanhai:greatsword` 自动对应 |
+| 刃部（刃面 + 剑尖 + 粒子） | `assets/shanhai/textures/item/greatsword_blade.png` | `#blade`、`particle` |
+| 暗部（护手 / 柄头） | `assets/shanhai/textures/item/greatsword_dark.png` | `#dark` |
+| 握柄 | `assets/shanhai/textures/item/greatsword_grip.png` | `#grip` |
+
+`textures` 块里四个键（`particle`、`blade`、`dark`、`grip`）全部指向上表 3 张 PNG，
+namespace 一律 `shanhai`、路径一律 `item/`，与 jar 内实际路径逐一对上（`unzip -l` 已核）。
+**没有**单独的 `greatsword.png`，也没有任何代码按文件名硬编码贴图路径。
+
+模型**不挂 `minecraft:item/handheld` 父模型**（挂上后 `item/generated` 的生成器会接管，
+3D 元素整把渲染不出来，0.2.1 实测过）。`display` 四套在模型里显式写：
+`thirdperson_righthand` 旋转 `[0,-90,-45]`、缩放 `0.5`（剑尖朝上、握柄落在手上），
+`firstperson_righthand` 缩放 `0.42`，`gui` 缩放 `0.38` 并把图标上移 1 格居中。
+
+> 排查顺序建议：如果以后又出现紫黑，先把 `parent` 临时换成 `minecraft:item/generated`、
+> `textures.layer0` 指向单张贴图，能显示就说明是 3D 模型 JSON 的问题，不能显示才是贴图/路径问题。
+> 0.2.1 没有保留这个 fallback，因为根因已经定位在 JSON 越界。
+
+### 0.2 背包看不到战斗武器槽
+
+**根因是 Mixin 从未被 Forge 加载。** 0.2.0 只在 `mods.toml` 里写了 `[[mixins]]`，但本环境
+Forge 的 `MixinPlatformAgentMinecraftForge` 会走 jar manifest 里的 `MixinConfigs` 条目；
+日志里对应报错是 `MixinPlatformAgentMinecraftForge rejected container SecureJarResource(shanhai)`。
+Mixin 没织入 → `InventoryMenu` 构造时没有加槽 → 客户端 `InventoryScreen` 自然什么都不画。
+
+修复内容：
+
+- `build.gradle` 引入 **MixinGradle 0.7.38**（`buildscript` classpath + `apply plugin: 'org.spongepowered.mixin'`）
+  与 `annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'`；
+- `mixin { add sourceSets.main, 'shanhai.refmap.json'; config 'shanhai.mixins.json' }` 生成 refmap；
+- `jar` 的 `META-INF/MANIFEST.MF` 加 `MixinConfigs: shanhai.mixins.json`；
+- `shanhai.mixins.json` 补 `"refmap": "shanhai.refmap.json"`，`mixin` 列表只剩两个官方名 Mixin
+  （`InventoryMenuMixin`、`HumanoidModelMixin`），删掉了 0.2.0 手写 SRG 名（`m_38853_` 等）的错误版本；
+- 启动自检从 `commonSetup` 的 `Class.forName` 挪到 `ServerStartedEvent`，避免
+  `NoClassDefFoundError: ...InventoryMenuMixin is invalid`。
+
+0.2.1 在 `runServer` 实测日志中确认：
+
+```
+[山海猎录] 战斗原型加载中…
+[山海猎录] 战斗武器槽 Mixin 已生效，槽位下标 46
+Done (3.004s)!
+```
+
+两个 Mixin 分工：
+
+| Mixin | 目标 | 作用 | 端 |
+| --- | --- | --- | --- |
+| `InventoryMenuMixin` | `InventoryMenu` | 构造末尾加战斗武器槽（下标 46），并接管 Shift 点击转移 | 双端（同一份 common Mixin） |
+| `HumanoidModelMixin` | `HumanoidModel` | `setupAnim` 末尾套战斗姿势 | 仅客户端 |
+
+**槽位坐标**：`CombatSlotLayout.SLOT_X = 77`、`SLOT_Y = 44`、`SLOT_INDEX = 46`。
+这是相对背包 GUI 左上角的坐标，位于角色预览右侧、副手槽上方，不在 JEI 面板区域（JEI 默认贴 GUI 右侧外沿）。
+空槽底框由 `ContainerScreenEvent.Render.Background` 在 `ClientEvents` 里绘制，保证无 JEI 时也可见。
+
+### 0.3 无 JEI 环境的验证步骤
+
+1. 只装 `shanhai-0.2.1.jar`（不要放 JEI），进单人世界。
+2. 按 `E` 打开背包，看角色预览右侧、副手槽上方是否有一个带边框的空槽。
+3. 把大剑从快捷栏**拖进**该槽，再拿出来，确认能正常存取。
+4. 再把大剑放进该槽，`Shift` + 点击快捷栏里的大剑，确认能直接转移进该槽。
+5. 关背包，按 `Tab`：应能进入战斗态，武器在手上、背包 HUD 左侧有武器槽图标。
+6. 按 `Tab` 收刀：手上武器消失、背后出现背挂模型、HUD 槽恢复为空。
+7. 再开背包，确认武器已回到战斗武器槽。
+
+---
+
 ## 1. 构建与运行
 
 ```bash
-./gradlew build          # 编译 + 打包，产物 build/libs/shanhai-0.2.0.jar
+./gradlew build          # 编译 + 打包，产物 build/libs/shanhai-0.2.1.jar
 ./gradlew runClient      # 启动带模组的客户端（需要图形环境）
 ./gradlew runServer      # 启动专用服务器（联机验证用）
 ```
 
 需要 JDK 17。首次构建会下载 Forge/Minecraft 依赖并反编译，耗时较长。
 
-### 本机验证情况（如实说明）
+### 本机验证情况（如实说明，0.2.1 实测）
 
-- `./gradlew build`：**通过**，产物 `build/libs/shanhai-0.2.0.jar`。
-- `./gradlew runServer -x downloadAssets`：**通过**。日志出现
-  `Done (2.705s)!`，以及两条自检：
-  - `[山海猎录] 战斗原型加载中…`
-  - `[山海猎录] 背包菜单已加载（战斗武器槽 Mixin 检查点）: net.minecraft.world.inventory.InventoryMenu`
-    —— 说明 `InventoryMenu` 的武器槽 Mixin 在类加载阶段就注入成功（注入失败会直接抛错）。
-- `runClient`：当前云端无图形/OpenGL 环境，**未运行**。模型观感、姿势角度、HUD 布局、打击感
-  的最终调校需要在有显卡的 Windows/Linux 环境里进游戏确认。
-- 进游戏后可看一条服务器日志自检：`背包槽位自检: 47 个（期望 47，多出的一个是战斗武器槽）`。
+- `./gradlew build`：**通过**，产物 `build/libs/shanhai-0.2.1.jar`。
+  jar 内已确认包含 `META-INF/MANIFEST.MF`（含 `MixinConfigs: shanhai.mixins.json`）、
+  `shanhai.refmap.json`、`assets/shanhai/models/item/greatsword.json` 与 3 张 `assets/shanhai/textures/item/greatsword_*.png`。
+- 模型：用原版 `BlockModel.fromString()` 离线复测 `greatsword.json`，输出 `OK elements=6`（0.2.0 此处抛 `to` 越界）。
+- `./gradlew runServer`：**通过**，日志出现 `Done (4.479s)!`，并且：
+  - `[山海猎录] 战斗武器槽 Mixin 已生效，槽位下标 46`
+    —— 在 `ServerStartedEvent` 里用 `CombatSlotMarker.class.isAssignableFrom(InventoryMenu.class)` 判定，
+    Mixin 没织入会打印 error 而不是静默失败。
+- `./gradlew runClient`：**已实际启动并进游戏验证**（Linux + Xvfb + Mesa 软件渲染，非真实显卡）。
+  验证结果：
+  - 大剑不再紫黑：第一人称手持可见完整剑身，背包图标、快捷栏图标、`/give` 提示名都正常；
+  - 背包（生存模式 `InventoryMenu`）里能看到带金边的战斗武器槽，位置在角色预览右侧、副手槽上方；
+  - 大剑可以**拖入/拖出**该槽，鼠标悬停显示正常 tooltip（Bronze Peakbreaker Greatsword）；
+  - 槽里有武器时按 `Tab` 能进战斗：武器出现在主手、快捷栏左侧出现专用 HUD 槽并显示同一把剑；
+  - 战斗中服务端 `SelectedItem` / `Inventory` 都能查到 `shanhai:greatsword`，说明拔刀没有丢物品。
+- **已知观感问题（0.2.2 再处理，不阻塞）**：
+  1. 战斗中主手物品仍会被原版快捷栏画在选中格里，所以会看到「快捷栏选中格 + 左侧专用槽」两个图标；
+     物品是批量提交的，`GuiGraphics.flush()` 之后画遮罩也盖不住，需要自定义快捷栏渲染才能彻底解决。
+  2. 第三人称握剑角度已经能看出「手握剑、剑尖朝上」，但剑身偏短、离手有一点间隙，需要按美术定稿继续微调
+     `display.thirdperson_righthand` 的 `rotation` / `translation` / `scale`。
+  3. 创造模式的背包是 `CreativeModeInventoryScreen`（另一个菜单），不显示战斗武器槽；该槽只存在于生存背包。
+- `runClient` 用的是软件渲染，帧率很低，**打击感（hitstop/震屏/音效）无法在云端主观评价**，
+  需要在真实显卡环境里按 `CombatTuning` 调参。
 
 ---
 
@@ -175,9 +285,11 @@
   `PlayerEvent.Clone` 复制到重生实体。**这一条是按「先设为不掉落」实现并在 README 标注的**。
 - **必须用 Mixin**：原版 `InventoryMenu` 的槽位表在构造时写死，服务端和客户端各 new 一份，
   只有两边在同一下标（46）加同一个槽，原版点击/同步才一致；Forge 没有「往已有菜单加槽」的事件。
-  因此加了 [`InventoryMenuMixin`](src/main/java/com/shanhai/hunt/mixin/InventoryMenuMixin.java)（构造器加槽 + 官方名 Shift 点击）
-  和 [`InventoryMenuSrgMixin`](src/main/java/com/shanhai/hunt/mixin/InventoryMenuSrgMixin.java)（生产包 SRG 名 `m_38853_`），
-  与本工程已有的动画 Mixin 同一套「official / SRG 双份 + require=0」策略。
+  因此用 [`InventoryMenuMixin`](src/main/java/com/shanhai/hunt/mixin/InventoryMenuMixin.java) 一份 common Mixin
+  同时织入双端：`<init>` 末尾加槽 + `quickMoveStack` 开头接管 Shift 点击。
+  0.2.0 之所以没槽，是因为 Mixin 没被加载（详见第 0.2 节），不是 Mixin 思路错了。
+- **槽位坐标**：`CombatSlotLayout.SLOT_X = 77`、`SLOT_Y = 44`（相对背包 GUI 左上角）、`SLOT_INDEX = 46`；
+  在角色预览右侧、副手槽上方，底框由 `ContainerScreenEvent.Render.Background` 绘制。
 
 ### 3.5 蓄力定身
 
@@ -238,13 +350,17 @@ Tab/左键/右键/Ctrl/空格 →  C2S(seq, hasMove, moveYaw) →  CombatStateMa
 
 | Mixin | 侧 | 用途 | 备注 |
 | --- | --- | --- | --- |
-| `InventoryMenuMixin` | 双端 | 加武器槽 + 官方名 Shift 点击 | 构造器注入，`<init>` 不混淆 |
-| `InventoryMenuSrgMixin` | 双端 | 生产包 SRG 名 `m_38853_` 的 Shift 点击 | `remap = false, require = 0` |
-| `HumanoidModelMixin` | 客户端 | 第三人称姿势（official `setupAnim`） | 第一版已有 |
-| `HumanoidModelSrgMixin` | 客户端 | 同上（SRG `m_6973_`） | 第一版已有 |
+| `InventoryMenuMixin` | 双端 | 加武器槽（下标 46）+ Shift 点击转移 | `<init>` 用 `remap = false`；`quickMoveStack` 走 refmap |
+| `HumanoidModelMixin` | 客户端 | 第三人称姿势（`setupAnim` 末尾） | 第一版已有 |
 
-本工程不生成 refmap（Gradle 8 + FG6 下 Mixin 注解处理器拿不到 official→srg 映射），
-所以「官方名 + SRG 名各写一份、互斥生效、`require = 0`」是这套工程环境的通用做法。
+0.2.1 起由 **MixinGradle 0.7.38** 生成 `shanhai.refmap.json`（实测 `quickMoveStack → m_7648_`、
+`setupAnim → m_6973_`），并在 jar manifest 写入 `MixinConfigs: shanhai.mixins.json`。
+因此不再需要 0.2.0 那种「official / SRG 各写一份」的双份 Mixin——0.2.0 手写的 `m_38853_` 就是错的方法名，
+已随 `InventoryMenuSrgMixin` / `HumanoidModelSrgMixin` 一起删除。
+
+> 排错提示：如果日志出现 `MixinPlatformAgentMinecraftForge rejected container SecureJarResource(shanhai)`，
+> 说明 Forge 没读到 `MixinConfigs`（检查 jar manifest 与 `build.gradle` 的 `tasks.jar.manifest`）；
+> 如果出现 `NoClassDefFoundError: ...Mixin is invalid`，说明在 Mixin 织入前有人提前 `Class.forName` 了目标类。
 
 ---
 
@@ -281,7 +397,8 @@ Tab/左键/右键/Ctrl/空格 →  C2S(seq, hasMove, moveYaw) →  CombatStateMa
 
 ## 6. 已知限制（未验证/未实现）
 
-- **未在真实客户端目视验证**：云端无图形环境，只验证了编译、资源打包、专用服务器启动与 Mixin 注入。
+- **未在真实客户端目视验证**：云端无图形环境，只验证了模型 JSON 解析、编译、资源打包、
+  专用服务器启动与 Mixin 织入（`战斗武器槽 Mixin 已生效，槽位下标 46`）。
   模型在三个尺度下的实际观感、背挂角度、姿势、HUD 位置都需要进游戏微调（参数已集中，改数值即可）。
 - **大剑第一人称取景**：`scale 0.42` 是估算值，可能需要进游戏往前后微调 `firstperson_*` 的 translation。
 - **动画仍是程序化 ModelPart 姿势**，不是美术动画；没有使用 GeckoLib。
@@ -310,7 +427,7 @@ src/main/java/com/shanhai/hunt/
   registry/                        物品与实体注册
   command/CombatCommand.java       /combat 命令
   client/                          键位、预测、HUD、伤害数字、姿势、背挂武器、打击感、假人渲染
-  mixin/                           背包武器槽 ×2 + 动画姿势 ×2（official / SRG）
+  mixin/                           InventoryMenuMixin（双端加槽）+ HumanoidModelMixin（客户端姿势）
 src/main/resources/
   META-INF/mods.toml, pack.mcmeta, shanhai.mixins.json
   assets/shanhai/                  模型（3D 大剑）、贴图（剑身/护手/柄/白闪）、中英文语言文件
