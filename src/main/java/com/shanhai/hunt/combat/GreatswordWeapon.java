@@ -28,7 +28,7 @@ public final class GreatswordWeapon implements ICombatWeapon {
         MOVES.put(ActionType.CHARGED_SLASH, new CombatMove(6, 4, 20, 999, 0.0F, 0.0F, 0.85F, 4.6D, 130.0D, 0.0F));
 
         // 肩撞：短前摇 + 突进，蓄力中的解围与贴脸手段；后摇可接蓄力/重击
-        MOVES.put(ActionType.IRON_BODY, new CombatMove(4, 3, 12, 999, 9.0F, 0.0F, 1.20F, 3.6D, 90.0D,
+        MOVES.put(ActionType.IRON_BODY, new CombatMove(4, 3, 12, 999, 9.0F, CombatTuning.TACKLE_STAMINA, 1.20F, 3.6D, 90.0D,
                 CombatTuning.IRON_BODY_DASH_POWER));
 
         // 非攻击动作
@@ -53,8 +53,8 @@ public final class GreatswordWeapon implements ICombatWeapon {
     }
 
     @Override
-    @Override
     public float chargeStaminaCost(int level) {
+        // 蓄力斩不耗耐力（0.2.2 只有闪避与肩撞耗）
         return 0.0F;
     }
 
@@ -65,15 +65,6 @@ public final class GreatswordWeapon implements ICombatWeapon {
             case 2 -> 21.0F;
             case 1 -> 13.0F;
             default -> 9.0F;
-        };
-    }
-
-    @Override
-    public float chargeStaminaCost(int level) {
-        return switch (level) {
-            case 3 -> CombatTuning.CHARGE_COST_LEVEL_3;
-            case 2 -> CombatTuning.CHARGE_COST_LEVEL_2;
-            default -> CombatTuning.CHARGE_COST_LEVEL_1;
         };
     }
 

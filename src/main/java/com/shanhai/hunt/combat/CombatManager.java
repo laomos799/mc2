@@ -13,6 +13,9 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
@@ -37,6 +40,8 @@ import java.util.UUID;
 public final class CombatManager {
 
     private static final Map<UUID, ServerCombatData> DATA = new HashMap<>();
+    /** 拔剑减速的 modifier，收刀时移除，保证恢复原版速度 */
+    private static final UUID COMBAT_SLOW_ID = UUID.fromString("5d1f0d2a-7c1e-4f4a-9a3b-2f9c1c0b6e11");
 
     private CombatManager() {
     }
@@ -126,11 +131,15 @@ public final class CombatManager {
 
         switch (packet.action()) {
             case TOGGLE_MODE -> toggleMode(player, data);
-            case HEAVY -> machine.requestHeavy(now);
+            case SPIN -> machine.requestSpin(now);
             case CHARGE -> machine.startCharge(now);
             case CHARGE_RELEASE -> machine.releaseCharge(now);
             case CHARGE_CANCEL -> machine.cancelCharge(now, "client");
-            case IRON_BODY -> machine.requestIronBody(now);
+            case IRON_BODY -> {
+                if (!machine.requestIronBody(now) && "tackle:stamina".equals(machine.lastReject)) {
+                    hintNoStamina(player, data, now);
+                }
+            }
             case DODGE -> machine.requestDodge(now);
             case BLOCK -> machine.requestBlock(now);
             case BLOCK_RELEASE -> machine.releaseBlock(now);
@@ -263,6 +272,8 @@ public final class CombatManager {
         machine.facingYaw = player.getYRot();
         machine.moveYaw = player.getYRot();
         machine.enterCombat(now);
+        applyCombatSlow(player);
+        player.setSprinting(false);
         return true;
     }
 
@@ -282,6 +293,33 @@ public final class CombatManager {
             data.savedMainHand = ItemStack.EMPTY;
         }
         machine.exitCombat(now);
+        clearCombatSlow(player);
+    }
+
+    /** 拔剑减速：持剑时明显变慢（数值见 CombatTuning.COMBAT_MOVE_SLOW） */
+    private static void applyCombatSlow(ServerPlayer player) {
+        AttributeInstance speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speed == null || speed.getModifier(COMBAT_SLOW_ID) != null) {
+            return;
+        }
+        speed.addTransientModifier(new AttributeModifier(COMBAT_SLOW_ID, "shanhai_combat_slow",
+                -CombatTuning.COMBAT_MOVE_SLOW, AttributeModifier.Operation.MULTIPLY_TOTAL));
+    }
+
+    private static void clearCombatSlow(ServerPlayer player) {
+        AttributeInstance speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speed != null) {
+            speed.removeModifier(COMBAT_SLOW_ID);
+        }
+    }
+
+    /** 体力不足：短提示（20 tick 内只提示一次，避免刷屏） */
+    private static void hintNoStamina(ServerPlayer player, ServerCombatData data, int now) {
+        if (now - data.staminaHintAt < CombatTuning.STAMINA_HINT_COOLDOWN) {
+            return;
+        }
+        data.staminaHintAt = now;
+        player.displayClientMessage(Component.translatable("message.shanhai.combat.no_stamina"), true);
     }
 
     public static void resetStamina(ServerPlayer player) {
@@ -295,6 +333,7 @@ public final class CombatManager {
         ServerCombatData data = data(player);
         data.machine.reset((int) player.serverLevel().getGameTime());
         data.savedMainHand = ItemStack.EMPTY;
+        clearCombatSlow(player);
         sync(player, data, (int) player.serverLevel().getGameTime(), true);
         CombatWeaponSlot.sync(player);
         // 武器槽 Mixin 自检：原版 InventoryMenu 46 个槽，加上武器槽应为 47
@@ -350,7 +389,7 @@ public final class CombatManager {
         } else if (machine.action == ActionType.IRON_BODY) {
             damage += machine.chargeLevel * 3.0F;
             heavy = true;
-        } else if (machine.action == ActionType.HEAVY) {
+        } else if (machine.action == ActionType.SPIN_SLASH) {
             heavy = true;
         }
 
@@ -541,7 +580,7 @@ public final class CombatManager {
 
         S2CCombatSyncPacket packet = new S2CCombatSyncPacket(player.getId(), machine.mode, machine.action,
                 machine.actionStart, machine.chargeStart, machine.computeChargeLevel(now),
-                machine.stamina, machine.comboStage, machine.comboHits, machine.lockTarget, machine.seq,
+                machine.stamina, machine.lockTarget, machine.seq,
                 machine.isInvulnerable(now), machine.isParryWindow(now),
                 machine.facingYaw, machine.moveYaw, machine.isHyperArmor(now));
 

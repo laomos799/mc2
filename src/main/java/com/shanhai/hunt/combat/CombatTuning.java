@@ -10,8 +10,14 @@ public final class CombatTuning {
     private CombatTuning() {
     }
 
-    // ---------- 耐力 ----------
+    // ---------- 耐力（0.2.2 起只服务于闪避与肩撞） ----------
     public static final float MAX_STAMINA = 100.0F;
+    /** 闪避消耗 */
+    public static final float DODGE_STAMINA = 18.0F;
+    /** 肩撞消耗（体力不足不能触发） */
+    public static final float TACKLE_STAMINA = 20.0F;
+    /** 一次闪避失败（体力不足）时的提示间隔 tick */
+    public static final int STAMINA_HINT_COOLDOWN = 20;
     /** 空闲时每 tick 恢复 */
     public static final float STAMINA_REGEN_IDLE = 1.0F;
     /** 格挡时每 tick 恢复 */
@@ -22,7 +28,6 @@ public final class CombatTuning {
     public static final int STAMINA_REGEN_DELAY = 10;
 
     // ---------- 闪避 ----------
-    public static final float DODGE_STAMINA = 18.0F;
     public static final int DODGE_TOTAL_TICKS = 12;
     /** 无敌帧区间 [start, end]，含端点 */
     public static final int DODGE_INVULN_START = 1;
@@ -34,7 +39,7 @@ public final class CombatTuning {
 
     // ---------- 格挡 / 完美格挡 ----------
     public static final float BLOCK_DAMAGE_REDUCTION = 0.75F;
-    public static final float BLOCK_STAMINA_PER_DAMAGE = 1.6F;
+    public static final float BLOCK_STAMINA_PER_DAMAGE = 0.0F;
     /** 举盾后多少 tick 内受击算完美格挡 */
     public static final int PARRY_WINDOW = 6;
     public static final float PARRY_STAMINA_COST = 5.0F;
@@ -44,7 +49,7 @@ public final class CombatTuning {
     public static final float GUARD_BREAK_DAMAGE_MULTIPLIER = 0.6F;
 
     // ---------- 蓄力（第二版改为定身） ----------
-    public static final float CHARGE_ENTRY_COST = 5.0F;
+    public static final float CHARGE_ENTRY_COST = 0.0F;
     public static final int CHARGE_LEVEL_1 = 10;
     public static final int CHARGE_LEVEL_2 = 24;
     public static final int CHARGE_LEVEL_3 = 40;
@@ -55,6 +60,12 @@ public final class CombatTuning {
     public static final float CHARGE_COST_LEVEL_3 = 26.0F;
     /** 蓄力时是否定身（第二版要求：不能移动、不能转向，只能靠肩撞调整） */
     public static final boolean CHARGE_ROOTED = true;
+
+    // ---------- 持剑移动（0.2.2） ----------
+    /** 拔剑状态下的移动速度惩罚（MULTIPLY_TOTAL，0.45 = 慢 45%，约 0.55 倍速） */
+    public static final float COMBAT_MOVE_SLOW = 0.45F;
+    /** 攻击/旋转劈/肩撞进行中（含后摇）的移动输入倍率 */
+    public static final float RECOVERY_MOVE_SCALE = 0.25F;
 
     // ---------- 输入缓冲 ----------
     /** 输入缓冲有效期：这段时间内的按键会在取消窗口开启时自动执行 */

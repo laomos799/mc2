@@ -87,6 +87,16 @@ dependencies {
     // 仅用于编译期校验 Mixin 注解；运行时由 Forge 自带的 Mixin 提供
     compileOnly 'org.spongepowered:mixin:0.8.5'
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+
+    // 状态机单测：只测纯 Java 的 CombatStateMachine / CombatMove，不加载 Minecraft 类
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+}
+
+test {
+    useJUnitPlatform()
+    testLogging {
+        events 'passed', 'failed', 'skipped'
+    }
 }
 
 tasks.named('processResources', ProcessResources).configure {

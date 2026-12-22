@@ -1,36 +1,33 @@
 {
   "item.shanhai.greatsword": "青铜断岳大剑",
   "entity.shanhai.training_dummy": "训练草人",
-
   "key.categories.shanhai": "山海猎录 · 战斗",
   "key.shanhai.toggle_mode": "切换战斗/非战斗 (Tab)",
   "key.shanhai.block": "防御",
   "key.shanhai.dodge": "闪避",
   "key.shanhai.lock": "锁定",
   "key.shanhai.sprint_sheathe": "冲刺 / 轻点收刀",
-
   "message.shanhai.combat.drawn": "拔刀：进入战斗态",
   "message.shanhai.combat.stowed": "收刀：回到非战斗态",
   "message.shanhai.combat.need_weapon": "需要先把战斗武器放进武器槽（背包护甲区右侧）才能 Tab 拔刀",
   "message.shanhai.combat.guard_break": "破防！耐力被打空",
-
   "hud.shanhai.next": "可接：%s",
   "hud.shanhai.buffered": "缓冲：%s",
   "hud.shanhai.transition": "状态：%s",
   "hud.shanhai.charge.detail": "蓄力 %s 阶 · %s tick",
   "hud.shanhai.charge.rooted": "定身中 · 右键肩撞可调整",
   "hud.shanhai.locked": "已锁定",
-  "hud.shanhai.stamina": "耐力 %s",
+  "hud.shanhai.stamina": "闪避体力 %s",
   "hud.shanhai.invulnerable": "无敌帧",
   "hud.shanhai.hyper_armor": "霸体",
-
   "hud.shanhai.action.none": "待机",
   "hud.shanhai.action.draw": "拔刀",
   "hud.shanhai.action.stow": "收刀",
-  "hud.shanhai.action.heavy": "重击",
   "hud.shanhai.action.charged_slash": "蓄力斩",
   "hud.shanhai.action.iron_body": "肩撞",
   "hud.shanhai.action.charge": "蓄力中",
   "hud.shanhai.action.dodge": "闪避",
-  "hud.shanhai.action.block": "防御"
+  "hud.shanhai.action.block": "防御",
+  "hud.shanhai.action.spin_slash": "旋转劈",
+  "message.shanhai.combat.no_stamina": "体力不足，无法肩撞"
 }

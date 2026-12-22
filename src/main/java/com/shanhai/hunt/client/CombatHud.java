@@ -39,11 +39,13 @@ public final class CombatHud {
 
         renderWeaponSlot(graphics, player, width, height);
 
-        // ---------- 耐力 ----------
-        int barWidth = 182;
+        // ---------- 体力（左上角，只服务闪避与肩撞） ----------
+        int barWidth = 110;
         int barHeight = 5;
-        int barX = width / 2 - barWidth / 2;
-        int barY = height - 34;
+        int barX = 6;
+        int barY = 22;
+        graphics.drawString(font, Component.translatable("hud.shanhai.stamina", (int) machine.stamina),
+                barX, 8, 0xFFD8D8D8, true);
         graphics.fill(barX - 1, barY - 1, barX + barWidth + 1, barY + barHeight + 1, 0x90101010);
         float ratio = Mth.clamp(machine.stamina / CombatTuning.MAX_STAMINA, 0.0F, 1.0F);
         int staminaColor = ratio > 0.5F ? 0xFF6FD66F : ratio > 0.2F ? 0xFFE0C040 : 0xFFE05050;
@@ -103,11 +105,9 @@ public final class CombatHud {
 
         // ---------- 状态角标 ----------
         String actionKey = "hud.shanhai.action." + machine.action.name().toLowerCase(java.util.Locale.ROOT);
-        graphics.drawString(font, Component.translatable(actionKey), 6, 6, 0xFFE8E8E8, true);
-        graphics.drawString(font, Component.translatable("hud.shanhai.stamina", (int) machine.stamina),
-                6, 17, 0xFFB0B0B0, true);
+        graphics.drawString(font, Component.translatable(actionKey), 6, 33, 0xFFE8E8E8, true);
         graphics.drawString(font, Component.translatable("hud.shanhai.transition", machine.lastTransition),
-                6, 28, 0xFF7F7F7F, true);
+                6, 44, 0xFF7F7F7F, true);
 
         if (machine.isHyperArmor(now)) {
             graphics.drawString(font, Component.translatable("hud.shanhai.hyper_armor"),

@@ -180,7 +180,23 @@ public final class ClientCombatState {
                 MACHINE.cancelCharge(now, "no-weapon");
             }
         }
+        applyCombatLocomotion(player);
         CombatFeel.tick(player, now);
+    }
+
+    /**
+     * 持剑移动：不冲刺；攻击/旋转劈/肩撞/闪避期间移动输入大幅削弱，
+     * 后摇结束才恢复。拔剑基础减速由服务端属性 modifier 负责（双端一致）。
+     */
+    private static void applyCombatLocomotion(LocalPlayer player) {
+        if (!MACHINE.mode.isCombat()) {
+            return;
+        }
+        player.setSprinting(false);
+        if (MACHINE.action.isAttack() || MACHINE.action == ActionType.DODGE) {
+            player.input.forwardImpulse *= CombatTuning.RECOVERY_MOVE_SCALE;
+            player.input.leftImpulse *= CombatTuning.RECOVERY_MOVE_SCALE;
+        }
     }
 
     /** 主手武器；刚拔刀还没同步时用武器槽里的兜底，避免动作表变空 */
@@ -250,7 +266,7 @@ public final class ClientCombatState {
                 request(InputAction.IRON_BODY, -1, player, now, true, moveYaw);
             } else {
                 MACHINE.facingYaw = computeFacingYaw(player);
-                request(InputAction.HEAVY, -1, player, now, false, 0.0F);
+                request(InputAction.SPIN, -1, player, now, false, 0.0F);
             }
         }
 
@@ -301,8 +317,8 @@ public final class ClientCombatState {
             shiftPressTick = -1;
         }
         if (MACHINE.mode.isCombat()) {
-            boolean sprint = aux && shiftPressTick >= 0 && now - shiftPressTick > 5;
-            player.setSprinting(sprint);
+            // Shift 只保留“轻点收刀”，长按不冲刺
+            player.setSprinting(false);
         }
 
         wasAttackDown = attack;
@@ -382,7 +398,7 @@ public final class ClientCombatState {
                 ClientInputHandler.lockHotbar(player);
                 yield true;
             }
-            case HEAVY -> MACHINE.requestHeavy(now);
+            case SPIN -> MACHINE.requestSpin(now);
             case CHARGE -> MACHINE.startCharge(now);
             case CHARGE_RELEASE -> MACHINE.releaseCharge(now);
             case CHARGE_CANCEL -> MACHINE.cancelCharge(now, "client");

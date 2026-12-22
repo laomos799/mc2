@@ -105,7 +105,20 @@ public final class PlayerPoseHandler {
                 model.body.yRot = -0.20F;
                 model.head.xRot = -0.15F;
             }
-            case HEAVY -> swing(model, ActionType.HEAVY, phase, -1.0F);
+            case SPIN_SLASH -> {
+                // 旋转劈：整圈横扫，身体绕 Y 轴转满 360°
+                CombatMove move = GreatswordWeapon.INSTANCE.move(ActionType.SPIN_SLASH);
+                float total = Math.max(1, move == null ? 30 : move.total());
+                float k = Mth.clamp(phase / total, 0.0F, 1.0F);
+                model.body.yRot = (float) (Math.PI * 2.0D * ease(k));
+                model.head.yRot = 0.0F;
+                model.rightArm.xRot = -1.50F;
+                model.rightArm.yRot = 0.25F;
+                model.rightArm.zRot = -0.20F;
+                model.leftArm.xRot = -1.35F;
+                model.leftArm.yRot = -0.25F;
+                model.leftArm.zRot = 0.20F;
+            }
             case CHARGED_SLASH -> swing(model, ActionType.CHARGED_SLASH, phase, 1.0F);
             case IRON_BODY -> {
                 // 肩撞：压缩身体、双臂回收、整体前倾，读起来像「整个人撞出去」
@@ -244,7 +257,7 @@ public final class PlayerPoseHandler {
                 poseStack.mulPose(com.mojang.math.Axis.XP.rotationDegrees(-18.0F * k));
                 poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(12.0F * k));
             }
-            case HEAVY, CHARGED_SLASH, IRON_BODY -> {
+            case SPIN_SLASH, CHARGED_SLASH, IRON_BODY -> {
                 CombatMove move = GreatswordWeapon.INSTANCE.move(state.action());
                 if (move != null) {
                     float k = timeline(move, phase);
