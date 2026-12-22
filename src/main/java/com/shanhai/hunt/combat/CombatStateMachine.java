@@ -115,6 +115,11 @@ public class CombatStateMachine {
         return 0;
     }
 
+    /** 剑身发光等级：只在蓄力中亮，松手/取消后立刻熄灭 */
+    public int glowLevel(int now) {
+        return action == ActionType.CHARGE ? computeChargeLevel(now) : 0;
+    }
+
     public boolean isInvulnerable(int now) {
         if (action != ActionType.DODGE) {
             return false;
@@ -603,21 +608,21 @@ public class CombatStateMachine {
                 lastTransition, transitionAt, lastReject);
     }
 
-    /** HUD 上的「可接 / 下一步」提示 */
-    public String nextOptions(int now) {
+    /** HUD 上的「可接 / 下一步」提示（返回 lang key 后缀，双端本地化） */
+    public String nextKey(int now) {
         if (!mode.isCombat()) {
-            return "—";
+            return "none";
         }
         if (action == ActionType.CHARGE) {
-            return "右键肩撞 / 松开释放";
+            return "charge";
         }
         if (action == ActionType.BLOCK) {
-            return "松开 Ctrl 收防 / 左键蓄力";
+            return "block";
         }
         if (!(isIdle(now) || inCancelWindow(now))) {
-            return "后摇中";
+            return "recovery";
         }
-        return "左键蓄力 / 右键重击 / 空格闪避";
+        return "idle";
     }
 
     public static String shortName(ActionType type) {

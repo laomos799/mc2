@@ -28,6 +28,11 @@
   "hud.shanhai.action.charge": "蓄力中",
   "hud.shanhai.action.dodge": "闪避",
   "hud.shanhai.action.block": "防御",
-  "hud.shanhai.action.spin_slash": "旋转劈",
-  "message.shanhai.combat.no_stamina": "体力不足，无法肩撞"
+  "hud.shanhai.action.spin_slash": "横扫斩",
+  "message.shanhai.combat.no_stamina": "体力不足，无法肩撞",
+  "hud.shanhai.next.idle": "左键蓄力 / 右键横扫 / 空格闪避",
+  "hud.shanhai.next.charge": "右键肩撞 / 松开释放",
+  "hud.shanhai.next.block": "松开 Ctrl 收防 / 左键蓄力",
+  "hud.shanhai.next.recovery": "后摇中",
+  "hud.shanhai.next.none": "—"
 }

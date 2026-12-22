@@ -96,28 +96,31 @@ public final class PlayerPoseHandler {
     private static void applyPose(HumanoidModel<?> model, ActionType action, float phase, int chargeLevel) {
         switch (action) {
             case CHARGE -> {
+                // 双臂抬起、剑举过头顶，身体轻微后仰（不搞自定义骨骼/IK）
                 model.rightArm.xRot = -2.10F - 0.12F * chargeLevel;
                 model.rightArm.yRot = 0.30F;
                 model.rightArm.zRot = -0.25F;
                 model.leftArm.xRot = -2.25F;
                 model.leftArm.yRot = -0.35F;
                 model.leftArm.zRot = 0.20F;
-                model.body.yRot = -0.20F;
-                model.head.xRot = -0.15F;
+                model.body.xRot = -0.12F;
+                model.body.yRot = 0.0F;
+                model.head.xRot = -0.20F;
             }
             case SPIN_SLASH -> {
-                // 旋转劈：整圈横扫，身体绕 Y 轴转满 360°
+                // 横扫：从右扫到左一次（前方约 180°），身体只轻微跟随，不整圈转身
                 CombatMove move = GreatswordWeapon.INSTANCE.move(ActionType.SPIN_SLASH);
                 float total = Math.max(1, move == null ? 30 : move.total());
                 float k = Mth.clamp(phase / total, 0.0F, 1.0F);
-                model.body.yRot = (float) (Math.PI * 2.0D * ease(k));
-                model.head.yRot = 0.0F;
-                model.rightArm.xRot = -1.50F;
-                model.rightArm.yRot = 0.25F;
-                model.rightArm.zRot = -0.20F;
-                model.leftArm.xRot = -1.35F;
-                model.leftArm.yRot = -0.25F;
-                model.leftArm.zRot = 0.20F;
+                float sweep = -1.30F + 2.60F * ease(k);
+                model.body.yRot = sweep * 0.16F;
+                model.head.yRot = sweep * 0.08F;
+                model.rightArm.xRot = -1.45F;
+                model.rightArm.yRot = sweep * 0.65F;
+                model.rightArm.zRot = -0.25F;
+                model.leftArm.xRot = -1.30F;
+                model.leftArm.yRot = sweep * 0.45F;
+                model.leftArm.zRot = 0.25F;
             }
             case CHARGED_SLASH -> swing(model, ActionType.CHARGED_SLASH, phase, 1.0F);
             case IRON_BODY -> {

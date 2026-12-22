@@ -420,7 +420,7 @@
     "thirdperson_righthand": {
       "rotation": [
         0,
-        -90,
+        0,
         -45
       ],
       "translation": [
@@ -437,7 +437,7 @@
     "thirdperson_lefthand": {
       "rotation": [
         0,
-        90,
+        0,
         45
       ],
       "translation": [
@@ -493,13 +493,13 @@
       ],
       "translation": [
         8,
-        1.2,
+        -1.5,
         8
       ],
       "scale": [
-        0.42,
-        0.42,
-        0.42
+        0.4,
+        0.4,
+        0.4
       ]
     }
   },

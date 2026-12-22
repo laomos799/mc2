@@ -124,10 +124,10 @@ public final class ClientCombatState {
         int now = (int) mc.level.getGameTime();
         int level;
         if (mc.player != null && entity.getUUID().equals(mc.player.getUUID())) {
-            level = MACHINE.computeChargeLevel(now);
+            level = MACHINE.glowLevel(now);
         } else {
             PoseState state = poseState(entity);
-            level = state == null ? 0 : state.chargeLevel();
+            level = state == null || state.action() != ActionType.CHARGE ? 0 : state.chargeLevel();
         }
         return level / 3.0F;
     }

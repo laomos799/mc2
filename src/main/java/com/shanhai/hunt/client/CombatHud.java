@@ -52,7 +52,8 @@ public final class CombatHud {
         graphics.fill(barX, barY, barX + (int) (barWidth * ratio), barY + barHeight, staminaColor);
 
         // ---------- 可接 / 下一步 ----------
-        Component next = Component.translatable("hud.shanhai.next", machine.nextOptions(now));
+        Component next = Component.translatable("hud.shanhai.next",
+                Component.translatable("hud.shanhai.next." + machine.nextKey(now)));
         graphics.drawString(font, next, width / 2 - 120, height - 58, 0xFFAFAFAF, true);
 
         // ---------- 输入缓冲 ----------

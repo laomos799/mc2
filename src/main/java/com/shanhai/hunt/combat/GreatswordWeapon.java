@@ -21,8 +21,8 @@ public final class GreatswordWeapon implements ICombatWeapon {
         //            前摇 判定 后摇 可取消起点 伤害 耐力 击退 触及 扇形角 突进
         // 0.2.2：没有轻击。左键=蓄力斩，右键=重击/肩撞。
         // 触及与扇形都比模型（3 格）略大，保证「看得见的刃」能打到。
-        // 旋转劈：360° 横扫，命中全周；不耗耐力（0.2.2 耐力只给闪避）
-        MOVES.put(ActionType.SPIN_SLASH, new CombatMove(10, 4, 16, 999, 13.0F, 0.0F, 0.60F, 4.0D, 360.0D, 0.0F));
+        // 横扫：前方约 180° 扇形，不耗耐力（0.2.2 耐力只给闪避与肩撞）
+        MOVES.put(ActionType.SPIN_SLASH, new CombatMove(10, 4, 16, 999, 13.0F, 0.0F, 0.60F, 4.0D, 180.0D, 0.0F));
 
         // 蓄力斩：伤害按蓄力等级另算，释放时再扣耐力；扇形 130° 覆盖横扫
         MOVES.put(ActionType.CHARGED_SLASH, new CombatMove(6, 4, 20, 999, 0.0F, 0.0F, 0.85F, 4.6D, 130.0D, 0.0F));

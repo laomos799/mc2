@@ -76,7 +76,7 @@ public final class CombatCommand {
         String text = String.format(
                 "模式=%s 动作=%s 已进行=%d tick 耐力=%.1f 可接=%s 锁定=%s 霸体=%s",
                 machine.mode, CombatStateMachine.shortName(machine.action), now - machine.actionStart,
-                machine.stamina, machine.nextOptions(now),
+                machine.stamina, machine.nextKey(now),
                 machine.lockTarget >= 0 ? String.valueOf(machine.lockTarget) : "无",
                 machine.isHyperArmor(now) ? "是" : "否");
         feedback(ctx, text);
